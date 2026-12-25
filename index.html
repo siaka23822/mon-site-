@@ -1,1 +1,1039 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cacao Express — Livraison & Expédition</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      --primary-color: #F97316;
+      --primary-text: #FFFFFF;
+      --primary-soft: rgba(249, 115, 22, 0.14);
+    }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior-y: contain;
+    }
+
+    .bg-primary {
+      background-color: var(--primary-color) !important;
+      color: var(--primary-text) !important;
+    }
+
+    .text-primary {
+      color: var(--primary-color) !important;
+    }
+
+    .border-primary {
+      border-color: var(--primary-color) !important;
+    }
+
+    .bg-primary-soft {
+      background-color: var(--primary-soft) !important;
+    }
+
+    /* Animation douce pour les modales et toasts */
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.7; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .animate-slide-up {
+      animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    /* Masquer les barres de défilement horizontales */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen flex justify-center">
+
+  <!-- Conteneur mobile-first centré sur grand écran -->
+  <div id="app" class="w-full max-w-md bg-white dark:bg-slate-900 min-h-screen shadow-xl relative flex flex-col">
+
+    <!-- EN-TÊTE PRINCIPAL -->
+    <header class="bg-primary sticky top-0 z-30 shadow-md">
+      <div class="px-4 pt-4 pb-3 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <!-- Icône Vélo / Cacao SVG -->
+          <div class="w-10 h-10 rounded-full bg-black/15 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="5.5" cy="17.5" r="3.5"></circle>
+              <circle cx="18.5" cy="17.5" r="3.5"></circle>
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 6a1 1 0 100-2 1 1 0 000 2zm-3 11.5V14l-3-3 4-3 2 3h3"></path>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight leading-none">Cacao Express</h1>
+            <p class="text-xs opacity-90 font-medium mt-0.5 flex items-center gap-1.5">
+              <span class="inline-block w-2 h-2 rounded-full bg-emerald-300 border border-white/50"></span>
+              Hors-ligne prêt • Abidjan
+            </p>
+          </div>
+        </div>
+
+        <!-- Bouton Paramètres & Stats -->
+        <button id="btnOpenSettings" aria-label="Paramètres et Statistiques"
+          class="w-12 h-12 rounded-full bg-black/15 hover:bg-black/25 active:scale-95 transition flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round"
+              d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z">
+            </path>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- DEUX GROS ONGLETS : LIVRAISON & EXPÉDITION -->
+      <div class="grid grid-cols-2 px-2 pb-0">
+        <button id="tabLivraison" data-tab="livraison"
+          class="py-3.5 text-sm font-extrabold tracking-wide uppercase flex items-center justify-center gap-2 border-b-4 transition-all">
+          <span>Livraison</span>
+          <span id="badgeLivraison" class="px-2 py-0.5 text-xs rounded-full bg-black/20 font-bold">0</span>
+        </button>
+        <button id="tabExpedition" data-tab="expedition"
+          class="py-3.5 text-sm font-extrabold tracking-wide uppercase flex items-center justify-center gap-2 border-b-4 border-transparent opacity-80 transition-all">
+          <span>Expédition</span>
+          <span id="badgeExpedition" class="px-2 py-0.5 text-xs rounded-full bg-black/20 font-bold">0</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- BANDEAU DE RAPPEL POUR COMMANDES EN ATTENTE -->
+    <div id="reminderBanner" class="hidden mx-3 mt-3 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-100 flex items-center gap-3 animate-fade-in">
+      <div class="w-9 h-9 rounded-full bg-amber-200 dark:bg-amber-800 flex items-center justify-center shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+        </svg>
+      </div>
+      <div class="text-sm font-semibold leading-snug" id="reminderText">
+        Il reste des commandes en attente.
+      </div>
+    </div>
+
+    <!-- LISTE DES COMMANDES -->
+    <main id="ordersList" class="flex-1 px-3 pt-3 pb-28 space-y-3 overflow-y-auto">
+      <!-- Généré dynamiquement par JS -->
+    </main>
+
+    <!-- BOUTON FLOTTANT "+" (AJOUTER UNE COMMANDE) -->
+    <button id="btnAddOrder" aria-label="Ajouter une commande"
+      class="bg-primary fixed bottom-6 right-5 sm:right-auto sm:ml-[23rem] w-16 h-16 rounded-full shadow-2xl flex items-center justify-center active:scale-90 transition-transform z-30 border-4 border-white dark:border-slate-900">
+      <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+      </svg>
+    </button>
+
+    <!-- ========================================== -->
+    <!-- MODALE : AJOUTER / MODIFIER UNE COMMANDE   -->
+    <!-- ========================================== -->
+    <div id="modalAdd" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+      <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl max-h-[94vh] flex flex-col shadow-2xl animate-slide-up overflow-hidden">
+        <!-- En-tête modale -->
+        <div class="bg-primary px-5 py-4 flex items-center justify-between shrink-0">
+          <h2 class="text-lg font-extrabold">Nouvelle commande</h2>
+          <button id="btnCloseAdd" class="w-10 h-10 rounded-full bg-black/15 flex items-center justify-center active:scale-95">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Contenu scrollable -->
+        <div class="p-4 space-y-4 overflow-y-auto flex-1">
+          <!-- ZONE DE COLLAGE WHATSAPP -->
+          <div class="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2.5">
+            <label for="whatsappInput" class="block text-sm font-bold text-emerald-900 dark:text-emerald-200">
+              1. Coller le message WhatsApp ici
+            </label>
+            <textarea id="whatsappInput" rows="3" placeholder="Ex: Bonjour, je suis Awa Kouassi, 07 48 12 34 56, Cocody Angré 8e tranche. Je veux 2 paquets de poudre de cacao + 1 cannelle. Total 12 500 FCFA"
+              class="w-full rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-800 p-3 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+            <button id="btnParseWhatsapp" type="button"
+              class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 shadow-sm transition">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+              </svg>
+              REMPLIR AUTOMATIQUEMENT
+            </button>
+          </div>
+
+          <!-- FORMULAIRE DE VÉRIFICATION -->
+          <form id="orderForm" class="space-y-4">
+            <!-- Type : Livraison / Expédition -->
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Type de commande</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-type="livraison" class="type-btn py-3 rounded-xl font-extrabold text-sm border-2 transition">
+                  LIVRAISON
+                </button>
+                <button type="button" data-type="expedition" class="type-btn py-3 rounded-xl font-extrabold text-sm border-2 transition">
+                  EXPÉDITION
+                </button>
+              </div>
+              <input type="hidden" id="formType" value="livraison" />
+            </div>
+
+            <!-- Nom & Téléphone -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="formName" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Nom du client *</label>
+                <input id="formName" type="text" required placeholder="Ex: Koné Moussa"
+                  class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+              </div>
+              <div>
+                <label for="formPhone" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Téléphone *</label>
+                <input id="formPhone" type="tel" required placeholder="Ex: 07 00 00 00 00"
+                  class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+              </div>
+            </div>
+
+            <!-- Lieu / Adresse / Lien GPS -->
+            <div>
+              <label for="formLocation" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Lieu / Quartier / Lien GPS *</label>
+              <input id="formLocation" type="text" required placeholder="Ex: Marcory Zone 4, rue des Jardins"
+                class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+            </div>
+
+            <!-- Produits & Quantité -->
+            <div class="grid grid-cols-3 gap-3">
+              <div class="col-span-2">
+                <label for="formProducts" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Produits *</label>
+                <input id="formProducts" type="text" required placeholder="Ex: Poudre cacao, cannelle"
+                  class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+              </div>
+              <div>
+                <label for="formQty" class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Paquets *</label>
+                <input id="formQty" type="number" min="1" value="1" required
+                  class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-3 text-base font-bold text-center focus:outline-none focus:border-primary" />
+              </div>
+            </div>
+
+            <!-- Prix : Boutons rapides + champ libre -->
+            <div>
+              <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Prix (F CFA) *</label>
+              <div class="grid grid-cols-2 gap-2 mb-2.5">
+                <button type="button" data-price="5000" class="price-btn py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-extrabold text-base active:scale-95 transition">5 000 F</button>
+                <button type="button" data-price="7000" class="price-btn py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-extrabold text-base active:scale-95 transition">7 000 F</button>
+                <button type="button" data-price="12500" class="price-btn py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-extrabold text-base active:scale-95 transition">12 500 F</button>
+                <button type="button" data-price="17500" class="price-btn py-3 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-extrabold text-base active:scale-95 transition">17 500 F</button>
+              </div>
+              <input id="formPrice" type="number" min="0" step="100" required placeholder="Ou saisir un autre montant (F CFA)"
+                class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-bold focus:outline-none focus:border-primary" />
+            </div>
+
+            <!-- Bouton Enregistrer -->
+            <button type="submit"
+              class="bg-primary w-full py-4 rounded-2xl font-extrabold text-base tracking-wide shadow-lg active:scale-[0.98] transition mt-2">
+              ENREGISTRER LA COMMANDE
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODALE : PARAMÈTRES & STATISTIQUES         -->
+    <!-- ========================================== -->
+    <div id="modalSettings" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center">
+      <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl max-h-[94vh] flex flex-col shadow-2xl animate-slide-up overflow-hidden">
+        <!-- En-tête -->
+        <div class="bg-primary px-5 py-4 flex items-center justify-between shrink-0">
+          <h2 class="text-lg font-extrabold">Paramètres & Stats</h2>
+          <button id="btnCloseSettings" class="w-10 h-10 rounded-full bg-black/15 flex items-center justify-center active:scale-95">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Sous-onglets -->
+        <div class="grid grid-cols-2 border-b border-slate-200 dark:border-slate-800 shrink-0">
+          <button id="subTabStats" class="py-3.5 text-sm font-extrabold uppercase tracking-wide border-b-4 transition">
+            Statistiques
+          </button>
+          <button id="subTabAppearance" class="py-3.5 text-sm font-extrabold uppercase tracking-wide border-b-4 border-transparent text-slate-500 transition">
+            Apparence & Réglages
+          </button>
+        </div>
+
+        <!-- Contenu -->
+        <div class="p-4 overflow-y-auto flex-1">
+          <!-- ONGLET STATISTIQUES -->
+          <div id="panelStats" class="space-y-4">
+            <!-- Filtres Jour / Semaine / Mois -->
+            <div class="grid grid-cols-3 gap-2 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl">
+              <button data-period="day" class="period-btn py-2.5 rounded-xl text-xs font-extrabold uppercase transition">Jour</button>
+              <button data-period="week" class="period-btn py-2.5 rounded-xl text-xs font-extrabold uppercase transition">Semaine</button>
+              <button data-period="month" class="period-btn py-2.5 rounded-xl text-xs font-extrabold uppercase transition">Mois</button>
+            </div>
+
+            <!-- Cartes de résumé -->
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Terminées</p>
+                <p id="statCount" class="text-3xl font-extrabold mt-1">0</p>
+                <p class="text-xs text-slate-500 mt-0.5">commandes</p>
+              </div>
+              <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase">Paquets</p>
+                <p id="statPackages" class="text-3xl font-extrabold mt-1">0</p>
+                <p class="text-xs text-slate-500 mt-0.5">livrés / expédiés</p>
+              </div>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-primary shadow-md">
+              <p class="text-xs font-bold uppercase opacity-90">Total encaissé (terminées)</p>
+              <p id="statRevenue" class="text-3xl font-extrabold mt-1">0 F CFA</p>
+            </div>
+
+            <!-- Historique des commandes terminées -->
+            <div>
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                Historique récent
+              </h3>
+              <div id="statsHistory" class="space-y-2">
+                <!-- Dynamique -->
+              </div>
+            </div>
+          </div>
+
+          <!-- ONGLET APPARENCE & RÉGLAGES -->
+          <div id="panelAppearance" class="hidden space-y-5">
+            <!-- Couleur principale -->
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="font-extrabold text-sm">Couleur principale</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Le texte s’adapte pour rester lisible</p>
+                </div>
+                <input id="colorPicker" type="color" value="#F97316"
+                  class="w-12 h-12 rounded-xl cursor-pointer border-2 border-slate-300 dark:border-slate-600 p-0.5 bg-transparent" />
+              </div>
+
+              <!-- Palettes rapides -->
+              <div class="flex flex-wrap gap-2.5 pt-1">
+                <button type="button" data-color="#F97316" class="swatch-btn w-10 h-10 rounded-full border-2 border-white shadow-md" style="background:#F97316" title="Orange"></button>
+                <button type="button" data-color="#5D4037" class="swatch-btn w-10 h-10 rounded-full border-2 border-white shadow-md" style="background:#5D4037" title="Cacao"></button>
+                <button type="button" data-color="#16A34A" class="swatch-btn w-10 h-10 rounded-full border-2 border-white shadow-md" style="background:#16A34A" title="Vert"></button>
+                <button type="button" data-color="#2563EB" class="swatch-btn w-10 h-10 rounded-full border-2 border-white shadow-md" style="background:#2563EB" title="Bleu"></button>
+                <button type="button" data-color="#DC2626" class="swatch-btn w-10 h-10 rounded-full border-2 border-white shadow-md" style="background:#DC2626" title="Rouge"></button>
+                <button type="button" data-color="#7C3AED" class="swatch-btn w-10 h-10 rounded-full border-2 border-white shadow-md" style="background:#7C3AED" title="Violet"></button>
+                <button type="button" data-color="#EAB308" class="swatch-btn w-10 h-10 rounded-full border-2 border-white shadow-md" style="background:#EAB308" title="Jaune (texte noir)"></button>
+              </div>
+            </div>
+
+            <!-- Mode sombre -->
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <div>
+                <h3 class="font-extrabold text-sm">Mode sombre</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Reposant la nuit</p>
+              </div>
+              <button id="toggleDarkMode" type="button" aria-pressed="false"
+                class="w-14 h-8 rounded-full bg-slate-300 dark:bg-emerald-600 relative transition-colors p-1">
+                <span id="darkModeKnob" class="block w-6 h-6 rounded-full bg-white shadow transform transition-transform"></span>
+              </button>
+            </div>
+
+            <!-- Rappel commandes en attente -->
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <div>
+                <h3 class="font-extrabold text-sm">Rappel commandes</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Afficher un bandeau s’il reste des envois</p>
+              </div>
+              <button id="toggleReminder" type="button" aria-pressed="true"
+                class="w-14 h-8 rounded-full bg-emerald-600 relative transition-colors p-1">
+                <span id="reminderKnob" class="block w-6 h-6 rounded-full bg-white shadow transform translate-x-6 transition-transform"></span>
+              </button>
+            </div>
+
+            <!-- État hors-ligne -->
+            <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-emerald-200 dark:bg-emerald-800 text-emerald-800 dark:text-emerald-100 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                </svg>
+              </div>
+              <div>
+                <p class="font-extrabold text-sm text-emerald-900 dark:text-emerald-200">Mode hors-ligne actif</p>
+                <p class="text-xs text-emerald-800/80 dark:text-emerald-300/80">Toutes vos commandes et statistiques sont sauvegardées localement sur ce téléphone.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOAST DE NOTIFICATION -->
+    <div id="toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-[60] hidden px-5 py-3 rounded-full bg-slate-900 text-white text-sm font-bold shadow-xl animate-fade-in">
+      Message
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // ÉTAT GLOBAL & DONNÉES D'EXEMPLE (ABIDJAN)
+    // ==========================================
+    const STORAGE_KEYS = {
+      orders: 'cacao_express_orders_v1',
+      settings: 'cacao_express_settings_v1',
+      nextId: 'cacao_express_next_id_v1',
+    };
+
+    const defaultOrders = [
+      {
+        id: 1,
+        type: 'livraison',
+        name: 'Awa Kouassi',
+        phone: '0748123456',
+        location: 'Marcory Zone 4, rue des Jardins',
+        products: 'Poudre de cacao + Cannelle',
+        quantity: 2,
+        price: 12500,
+        status: 'pending', // pending | in_progress | done
+        createdAt: new Date().toISOString(),
+        completedAt: null,
+      },
+      {
+        id: 2,
+        type: 'livraison',
+        name: 'Jean-Marc Yao',
+        phone: '0504998877',
+        location: 'Cocody Angré 8e tranche, carrefour Prière',
+        products: 'Chocolat noir artisanal',
+        quantity: 1,
+        price: 7000,
+        status: 'in_progress',
+        createdAt: new Date().toISOString(),
+        completedAt: null,
+      },
+      {
+        id: 3,
+        type: 'expedition',
+        name: 'Fatou Traoré',
+        phone: '0141223344',
+        location: 'Gare UTB Treichville (Expédition Bouaké)',
+        products: 'Pack Poudre de cacao & Cannelle',
+        quantity: 4,
+        price: 17500,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        completedAt: null,
+      },
+      {
+        id: 4,
+        type: 'livraison',
+        name: 'Sébastien Bamba',
+        phone: '0707112233',
+        location: 'Plateau, Avenue Chardy',
+        products: 'Poudre de cacao pure 250g',
+        quantity: 1,
+        price: 5000,
+        status: 'done',
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+        completedAt: new Date(Date.now() - 30 * 60 * 1000).toISOString(),
+      },
+    ];
+
+    const defaultSettings = {
+      primaryColor: '#F97316',
+      darkMode: false,
+      showReminders: true,
+    };
+
+    let orders = [];
+    let settings = { ...defaultSettings };
+    let nextId = 5;
+    let activeTab = 'livraison';
+    let activeStatsPeriod = 'day';
+
+    // ==========================================
+    // CHARGEMENT / SAUVEGARDE LOCALSTORAGE
+    // ==========================================
+    function loadState() {
+      try {
+        const savedOrders = localStorage.getItem(STORAGE_KEYS.orders);
+        const savedSettings = localStorage.getItem(STORAGE_KEYS.settings);
+        const savedNextId = localStorage.getItem(STORAGE_KEYS.nextId);
+
+        orders = savedOrders ? JSON.parse(savedOrders) : defaultOrders;
+        settings = savedSettings ? { ...defaultSettings, ...JSON.parse(savedSettings) } : { ...defaultSettings };
+        nextId = savedNextId ? parseInt(savedNextId, 10) : Math.max(0, ...orders.map(o => o.id)) + 1;
+      } catch (e) {
+        console.error('Erreur localStorage:', e);
+        orders = defaultOrders;
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.orders, JSON.stringify(orders));
+        localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
+        localStorage.setItem(STORAGE_KEYS.nextId, String(nextId));
+      } catch (e) {
+        console.error('Erreur sauvegarde:', e);
+      }
+    }
+
+    // ==========================================
+    // UTILITAIRES : COULEUR & CONTRASTE AUTO
+    // ==========================================
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const num = parseInt(clean, 16);
+      return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+    }
+
+    function getReadableTextColor(hex) {
+      const { r, g, b } = hexToRgb(hex);
+      // Formule de luminance perceptive (YIQ)
+      const yiq = (r * 299 + g * 587 + b * 114) / 1000;
+      return yiq >= 150 ? '#111827' : '#FFFFFF';
+    }
+
+    function applyTheme() {
+      const root = document.documentElement;
+      const textCol = getReadableTextColor(settings.primaryColor);
+      const { r, g, b } = hexToRgb(settings.primaryColor);
+
+      root.style.setProperty('--primary-color', settings.primaryColor);
+      root.style.setProperty('--primary-text', textCol);
+      root.style.setProperty('--primary-soft', `rgba(${r}, ${g}, ${b}, 0.14)`);
+
+      document.getElementById('colorPicker').value = settings.primaryColor;
+
+      if (settings.darkMode) {
+        root.classList.add('dark');
+        document.getElementById('darkModeKnob').classList.add('translate-x-6');
+        document.getElementById('toggleDarkMode').classList.replace('bg-slate-300', 'bg-emerald-600');
+      } else {
+        root.classList.remove('dark');
+        document.getElementById('darkModeKnob').classList.remove('translate-x-6');
+        document.getElementById('toggleDarkMode').classList.replace('bg-emerald-600', 'bg-slate-300');
+      }
+
+      if (settings.showReminders) {
+        document.getElementById('reminderKnob').classList.add('translate-x-6');
+        document.getElementById('toggleReminder').classList.replace('bg-slate-300', 'bg-emerald-600');
+      } else {
+        document.getElementById('reminderKnob').classList.remove('translate-x-6');
+        document.getElementById('toggleReminder').classList.replace('bg-emerald-600', 'bg-slate-300');
+      }
+    }
+
+    function formatCFA(amount) {
+      return Number(amount || 0).toLocaleString('fr-FR') + ' F CFA';
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => toast.classList.add('hidden'), 2400);
+    }
+
+    // ==========================================
+    // RENDU DE L'ÉCRAN PRINCIPAL
+    // ==========================================
+    function renderTabs() {
+      const livPending = orders.filter(o => o.type === 'livraison' && o.status !== 'done').length;
+      const expPending = orders.filter(o => o.type === 'expedition' && o.status !== 'done').length;
+
+      document.getElementById('badgeLivraison').textContent = livPending;
+      document.getElementById('badgeExpedition').textContent = expPending;
+
+      const tLiv = document.getElementById('tabLivraison');
+      const tExp = document.getElementById('tabExpedition');
+
+      if (activeTab === 'livraison') {
+        tLiv.classList.add('border-current', 'opacity-100');
+        tLiv.classList.remove('border-transparent', 'opacity-75');
+        tExp.classList.remove('border-current', 'opacity-100');
+        tExp.classList.add('border-transparent', 'opacity-75');
+      } else {
+        tExp.classList.add('border-current', 'opacity-100');
+        tExp.classList.remove('border-transparent', 'opacity-75');
+        tLiv.classList.remove('border-current', 'opacity-100');
+        tLiv.classList.add('border-transparent', 'opacity-75');
+      }
+    }
+
+    function renderReminder() {
+      const banner = document.getElementById('reminderBanner');
+      const text = document.getElementById('reminderText');
+      const pendingCount = orders.filter(o => o.status === 'pending').length;
+
+      if (settings.showReminders && pendingCount > 0) {
+        banner.classList.remove('hidden');
+        text.textContent = pendingCount === 1
+          ? 'Rappel : 1 commande est encore en attente de départ.'
+          : `Rappel : ${pendingCount} commandes sont encore en attente de départ.`;
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    function getStatusBadge(status) {
+      if (status === 'pending') {
+        return `<span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-200">En attente</span>`;
+      }
+      if (status === 'in_progress') {
+        return `<span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">En cours</span>`;
+      }
+      return `<span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200">Terminée ✓</span>`;
+    }
+
+    function getMapsUrl(location) {
+      const trimmed = (location || '').trim();
+      if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        return trimmed;
+      }
+      return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(trimmed + ', Abidjan, Côte d\'Ivoire')}`;
+    }
+
+    function renderOrders() {
+      renderTabs();
+      renderReminder();
+
+      const container = document.getElementById('ordersList');
+      // Trier : en cours d'abord, puis en attente, puis terminées
+      const orderRank = { in_progress: 0, pending: 1, done: 2 };
+      const filtered = orders
+        .filter(o => o.type === activeTab)
+        .sort((a, b) => (orderRank[a.status] - orderRank[b.status]) || (b.id - a.id));
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-16 px-6">
+            <div class="w-16 h-16 mx-auto rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-3 text-slate-400">
+              <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path>
+              </svg>
+            </div>
+            <p class="font-bold text-slate-600 dark:text-slate-300">Aucune commande en ${activeTab}</p>
+            <p class="text-sm text-slate-400 mt-1">Appuyez sur le bouton « + » pour en ajouter une.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = filtered.map(order => {
+        const isDone = order.status === 'done';
+        const isInProgress = order.status === 'in_progress';
+        const actionLabel = order.type === 'livraison'
+          ? (isInProgress ? 'COMMANDE LIVRÉE' : 'EN COURS DE LIVRAISON')
+          : (isInProgress ? 'COMMANDE EXPÉDIÉE' : "EN COURS D'EXPÉDITION");
+
+        return `
+          <article class="rounded-2xl border-2 ${isDone ? 'border-slate-200 dark:border-slate-800 opacity-75' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 shadow-sm overflow-hidden">
+            <!-- Haut de la carte -->
+            <div class="p-4 pb-3 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-extrabold text-sm">#${order.id}</span>
+                  ${getStatusBadge(order.status)}
+                </div>
+                <span class="text-lg font-extrabold text-slate-900 dark:text-white">${formatCFA(order.price)}</span>
+              </div>
+
+              <div>
+                <h3 class="text-lg font-extrabold leading-tight">${escapeHtml(order.name)}</h3>
+                <p class="text-sm text-slate-600 dark:text-slate-300 flex items-start gap-1.5 mt-1 font-medium">
+                  <svg class="w-4 h-4 shrink-0 mt-0.5 text-primary" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                  </svg>
+                  <span>${escapeHtml(order.location)}</span>
+                </p>
+              </div>
+
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900/70 text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2">
+                <span>${escapeHtml(order.products)}</span>
+                <span class="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-xs font-extrabold shrink-0">${order.quantity} paq.</span>
+              </div>
+            </div>
+
+            <!-- Gros boutons d'action -->
+            <div class="px-3 pb-3 space-y-2">
+              <div class="grid grid-cols-2 gap-2">
+                <a href="tel:${escapeHtml(order.phone)}"
+                  class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path>
+                  </svg>
+                  APPELER
+                </a>
+                <a href="${getMapsUrl(order.location)}" target="_blank" rel="noopener noreferrer"
+                  class="py-3 rounded-xl bg-blue-600 hover:bg-blue-700 active:scale-95 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 transition">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"></path>
+                  </svg>
+                  ITINÉRAIRE
+                </a>
+              </div>
+
+              ${!isDone ? `
+                <button onclick="advanceOrderStatus(${order.id})"
+                  class="${isInProgress ? 'bg-emerald-600 text-white' : 'bg-primary'} w-full py-3.5 rounded-xl font-extrabold text-sm tracking-wide shadow-sm active:scale-[0.98] transition">
+                  ${actionLabel}
+                </button>
+              ` : `
+                <div class="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-center font-bold text-xs uppercase tracking-wider">
+                  Terminée le ${new Date(order.completedAt || order.createdAt).toLocaleDateString('fr-FR')}
+                </div>
+              `}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    function advanceOrderStatus(id) {
+      const order = orders.find(o => o.id === id);
+      if (!order) return;
+
+      if (order.status === 'pending') {
+        order.status = 'in_progress';
+        showToast(`Commande #${id} en cours !`);
+      } else if (order.status === 'in_progress') {
+        order.status = 'done';
+        order.completedAt = new Date().toISOString();
+        showToast(`Commande #${id} terminée 🎉`);
+      }
+
+      saveState();
+      renderOrders();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ==========================================
+    // PARSEUR DE MESSAGES WHATSAPP
+    // ==========================================
+    function parseWhatsappMessage(text) {
+      if (!text || !text.trim()) return;
+
+      // 1. Numéro ivoirien (10 chiffres commençant par 01, 05 ou 07)
+      const phoneMatch = text.match(/(?:(?:\+225|00225)\s*)?(0[157](?:[\s.-]?\d{2}){4})/);
+      if (phoneMatch) {
+        document.getElementById('formPhone').value = phoneMatch[1].replace(/[\s.-]/g, '');
+      }
+
+      // 2. Prix en F CFA
+      const priceMatch = text.match(/(\d{1,3}(?:[\s.,]\d{3})+|\d{4,6})\s*(?:f\s*cfa|fcfa|f\b)/i);
+      if (priceMatch) {
+        const cleanPrice = priceMatch[1].replace(/[\s.,]/g, '');
+        document.getElementById('formPrice').value = cleanPrice;
+        highlightPriceButton(cleanPrice);
+      }
+
+      // 3. Quantité (ex: "2 paquets", "3x", "x2")
+      const qtyMatch = text.match(/(\d+)\s*(?:paquet|paq|sachet|pot|boite|kg|unite|pièce|x)/i);
+      if (qtyMatch) {
+        document.getElementById('formQty').value = qtyMatch[1];
+      }
+
+      // 4. Produits détectés
+      const keywords = ['poudre de cacao', 'cacao', 'cannelle', 'chocolat noir', 'chocolat', 'beurre de cacao'];
+      const foundProducts = keywords.filter(k => text.toLowerCase().includes(k));
+      if (foundProducts.length > 0) {
+        // Capitaliser proprement sans doublons évidents
+        const unique = [...new Set(foundProducts)];
+        document.getElementById('formProducts').value = unique.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(', ');
+      }
+
+      // 5. Lieu / Lien Google Maps ou quartiers d'Abidjan
+      const urlMatch = text.match(/(https?:\/\/[^\s]+)/i);
+      if (urlMatch) {
+        document.getElementById('formLocation').value = urlMatch[1];
+      } else {
+        const quartiers = ['Marcory', 'Zone 4', 'Cocody', 'Angré', 'Riviera', 'Treichville', 'Plateau', 'Yopougon', 'Koumassi', 'Abobo', 'Adjamé', 'Bingerville', 'Port-Bouët', 'Anoumabo'];
+        const foundQuartier = quartiers.find(q => text.toLowerCase().includes(q.toLowerCase()));
+        if (foundQuartier) {
+          document.getElementById('formLocation').value = foundQuartier;
+        }
+      }
+
+      // 6. Nom (ex: "je suis Awa Kouassi", "nom: ...")
+      const nameMatch = text.match(/(?:je suis|je m'appelle|nom\s*[:\-])\s*([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)/i);
+      if (nameMatch) {
+        document.getElementById('formName').value = nameMatch[1].trim();
+      }
+
+      // 7. Type (expédition si mention de gare/intérieur)
+      if (/exp[eé]dition|gare|utb|bouak[eé]|yamoussoukro|korhogo|san-p[eé]dro|daloa/i.test(text)) {
+        setFormType('expedition');
+      } else {
+        setFormType('livraison');
+      }
+
+      showToast('Champs remplis ! Vérifie avant d’enregistrer.');
+    }
+
+    function setFormType(type) {
+      document.getElementById('formType').value = type;
+      document.querySelectorAll('.type-btn').forEach(btn => {
+        if (btn.dataset.type === type) {
+          btn.classList.add('bg-primary', 'border-primary');
+          btn.classList.remove('border-slate-200', 'dark:border-slate-700');
+        } else {
+          btn.classList.remove('bg-primary', 'border-primary');
+          btn.classList.add('border-slate-200', 'dark:border-slate-700');
+        }
+      });
+    }
+
+    function highlightPriceButton(val) {
+      document.querySelectorAll('.price-btn').forEach(btn => {
+        if (String(btn.dataset.price) === String(val)) {
+          btn.classList.add('bg-primary', 'border-primary');
+          btn.classList.remove('border-slate-200', 'dark:border-slate-700');
+        } else {
+          btn.classList.remove('bg-primary', 'border-primary');
+          btn.classList.add('border-slate-200', 'dark:border-slate-700');
+        }
+      });
+    }
+
+    // ==========================================
+    // STATISTIQUES
+    // ==========================================
+    function renderStats() {
+      const now = new Date();
+      const completed = orders.filter(o => o.status === 'done');
+
+      const filtered = completed.filter(o => {
+        const d = new Date(o.completedAt || o.createdAt);
+        const diffDays = (now - d) / (1000 * 60 * 60 * 24);
+        if (activeStatsPeriod === 'day') {
+          return d.toDateString() === now.toDateString();
+        }
+        if (activeStatsPeriod === 'week') {
+          return diffDays <= 7;
+        }
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      });
+
+      const totalRevenue = filtered.reduce((sum, o) => sum + Number(o.price || 0), 0);
+      const totalPackages = filtered.reduce((sum, o) => sum + Number(o.quantity || 0), 0);
+
+      document.getElementById('statCount').textContent = filtered.length;
+      document.getElementById('statPackages').textContent = totalPackages;
+      document.getElementById('statRevenue').textContent = formatCFA(totalRevenue);
+
+      // Boutons de période
+      document.querySelectorAll('.period-btn').forEach(btn => {
+        if (btn.dataset.period === activeStatsPeriod) {
+          btn.classList.add('bg-primary', 'shadow-sm');
+        } else {
+          btn.classList.remove('bg-primary', 'shadow-sm');
+        }
+      });
+
+      const histContainer = document.getElementById('statsHistory');
+      if (filtered.length === 0) {
+        histContainer.innerHTML = `<p class="text-sm text-slate-500 text-center py-4">Aucune commande terminée sur cette période.</p>`;
+      } else {
+        histContainer.innerHTML = filtered.map(o => `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
+            <div>
+              <p class="font-bold text-sm">#${o.id} • ${escapeHtml(o.name)}</p>
+              <p class="text-xs text-slate-500">${o.type === 'livraison' ? 'Livraison' : 'Expédition'} • ${o.quantity} paq.</p>
+            </div>
+            <span class="font-extrabold text-sm">${formatCFA(o.price)}</span>
+          </div>
+        `).join('');
+      }
+    }
+
+    // ==========================================
+    // ÉCOUTEURS D'ÉVÉNEMENTS
+    // ==========================================
+    document.getElementById('tabLivraison').addEventListener('click', () => {
+      activeTab = 'livraison';
+      renderOrders();
+    });
+
+    document.getElementById('tabExpedition').addEventListener('click', () => {
+      activeTab = 'expedition';
+      renderOrders();
+    });
+
+    // Modale Ajout
+    const modalAdd = document.getElementById('modalAdd');
+    document.getElementById('btnAddOrder').addEventListener('click', () => {
+      document.getElementById('orderForm').reset();
+      document.getElementById('whatsappInput').value = '';
+      setFormType(activeTab);
+      highlightPriceButton('');
+      modalAdd.classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseAdd').addEventListener('click', () => {
+      modalAdd.classList.add('hidden');
+    });
+
+    document.querySelectorAll('.type-btn').forEach(btn => {
+      btn.addEventListener('click', () => setFormType(btn.dataset.type));
+    });
+
+    document.querySelectorAll('.price-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('formPrice').value = btn.dataset.price;
+        highlightPriceButton(btn.dataset.price);
+      });
+    });
+
+    document.getElementById('formPrice').addEventListener('input', (e) => {
+      highlightPriceButton(e.target.value);
+    });
+
+    document.getElementById('btnParseWhatsapp').addEventListener('click', () => {
+      parseWhatsappMessage(document.getElementById('whatsappInput').value);
+    });
+
+    document.getElementById('orderForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const newOrder = {
+        id: nextId++,
+        type: document.getElementById('formType').value,
+        name: document.getElementById('formName').value.trim(),
+        phone: document.getElementById('formPhone').value.trim(),
+        location: document.getElementById('formLocation').value.trim(),
+        products: document.getElementById('formProducts').value.trim(),
+        quantity: parseInt(document.getElementById('formQty').value, 10) || 1,
+        price: parseInt(document.getElementById('formPrice').value, 10) || 0,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        completedAt: null,
+      };
+
+      orders.unshift(newOrder);
+      activeTab = newOrder.type;
+      saveState();
+      renderOrders();
+      modalAdd.classList.add('hidden');
+      showToast(`Commande #${newOrder.id} enregistrée !`);
+    });
+
+    // Modale Paramètres & Stats
+    const modalSettings = document.getElementById('modalSettings');
+    document.getElementById('btnOpenSettings').addEventListener('click', () => {
+      renderStats();
+      modalSettings.classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseSettings').addEventListener('click', () => {
+      modalSettings.classList.add('hidden');
+    });
+
+    const subTabStats = document.getElementById('subTabStats');
+    const subTabAppearance = document.getElementById('subTabAppearance');
+    const panelStats = document.getElementById('panelStats');
+    const panelAppearance = document.getElementById('panelAppearance');
+
+    function setSettingsSubTab(tab) {
+      if (tab === 'stats') {
+        panelStats.classList.remove('hidden');
+        panelAppearance.classList.add('hidden');
+        subTabStats.classList.add('border-primary', 'text-slate-900', 'dark:text-white');
+        subTabStats.classList.remove('border-transparent', 'text-slate-500');
+        subTabAppearance.classList.remove('border-primary', 'text-slate-900', 'dark:text-white');
+        subTabAppearance.classList.add('border-transparent', 'text-slate-500');
+        renderStats();
+      } else {
+        panelStats.classList.add('hidden');
+        panelAppearance.classList.remove('hidden');
+        subTabAppearance.classList.add('border-primary', 'text-slate-900', 'dark:text-white');
+        subTabAppearance.classList.remove('border-transparent', 'text-slate-500');
+        subTabStats.classList.remove('border-primary', 'text-slate-900', 'dark:text-white');
+        subTabStats.classList.add('border-transparent', 'text-slate-500');
+      }
+    }
+
+    subTabStats.addEventListener('click', () => setSettingsSubTab('stats'));
+    subTabAppearance.addEventListener('click', () => setSettingsSubTab('appearance'));
+
+    document.querySelectorAll('.period-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeStatsPeriod = btn.dataset.period;
+        renderStats();
+      });
+    });
+
+    // Personnalisation des couleurs
+    document.getElementById('colorPicker').addEventListener('input', (e) => {
+      settings.primaryColor = e.target.value;
+      applyTheme();
+      saveState();
+    });
+
+    document.querySelectorAll('.swatch-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        settings.primaryColor = btn.dataset.color;
+        applyTheme();
+        saveState();
+      });
+    });
+
+    document.getElementById('toggleDarkMode').addEventListener('click', () => {
+      settings.darkMode = !settings.darkMode;
+      applyTheme();
+      saveState();
+    });
+
+    document.getElementById('toggleReminder').addEventListener('click', () => {
+      settings.showReminders = !settings.showReminders;
+      applyTheme();
+      renderReminder();
+      saveState();
+    });
+
+    // Initialisation au chargement
+    window.addEventListener('load', () => {
+      loadState();
+      applyTheme();
+      setSettingsSubTab('stats');
+      renderOrders();
+    });
+  </script>
+</body>
+</html>
