@@ -80,6 +80,26 @@
 </head>
 <body class="bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen flex justify-center">
 
+  <!-- ÉCRAN D'INSCRIPTION -->
+  <div id="signupScreen" class="fixed inset-0 z-[70] bg-white dark:bg-slate-900 flex items-center justify-center p-6 overflow-y-auto">
+    <form id="signupForm" class="w-full max-w-sm space-y-4">
+      <div class="text-center">
+        <h2 class="text-2xl font-extrabold text-primary">Cacao Express</h2>
+        <p class="text-sm text-slate-500 mt-1">Accès privé : inscrivez-vous pour continuer.</p>
+      </div>
+      <div>
+        <label for="signupName" class="block text-sm font-bold mb-1">Votre prénom</label>
+        <input id="signupName" type="text" required maxlength="30" autocomplete="given-name" class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+      </div>
+      <div>
+        <label for="signupCode" class="block text-sm font-bold mb-1">Code privé</label>
+        <input id="signupCode" type="password" required autocomplete="off" autocapitalize="off" class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+      </div>
+      <p id="signupError" class="hidden text-sm font-bold text-red-600">Code incorrect. Attention aux majuscules.</p>
+      <button type="submit" class="bg-primary w-full py-4 rounded-2xl font-extrabold">S'INSCRIRE</button>
+    </form>
+  </div>
+
   <!-- Conteneur mobile-first centré sur grand écran -->
   <div id="app" class="w-full max-w-md bg-white dark:bg-slate-900 min-h-screen shadow-xl relative flex flex-col">
 
@@ -97,6 +117,7 @@
           </div>
           <div>
             <h1 class="text-xl font-extrabold tracking-tight leading-none">Cacao Express</h1>
+            <p id="userGreeting" class="text-sm font-bold mt-1"></p>
             <p class="text-xs opacity-90 font-medium mt-0.5 flex items-center gap-1.5">
               <span class="inline-block w-2 h-2 rounded-full bg-emerald-300 border border-white/50"></span>
               Hors-ligne prêt • Abidjan
@@ -163,7 +184,7 @@
       <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-t-3xl sm:rounded-3xl max-h-[94vh] flex flex-col shadow-2xl animate-slide-up overflow-hidden">
         <!-- En-tête modale -->
         <div class="bg-primary px-5 py-4 flex items-center justify-between shrink-0">
-          <h2 class="text-lg font-extrabold">Nouvelle commande</h2>
+          <h2 id="modalAddTitle" class="text-lg font-extrabold">Nouvelle commande</h2>
           <button id="btnCloseAdd" class="w-10 h-10 rounded-full bg-black/15 flex items-center justify-center active:scale-95">
             <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
@@ -185,7 +206,7 @@
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
               </svg>
-              REMPLIR AUTOMATIQUEMENT
+              <span>COLLER ET REMPLIR</span>
             </button>
           </div>
 
@@ -254,7 +275,7 @@
             </div>
 
             <!-- Bouton Enregistrer -->
-            <button type="submit"
+            <button id="btnSubmitOrder" type="submit"
               class="bg-primary w-full py-4 rounded-2xl font-extrabold text-base tracking-wide shadow-lg active:scale-[0.98] transition mt-2">
               ENREGISTRER LA COMMANDE
             </button>
@@ -477,6 +498,7 @@
     let nextId = 5;
     let activeTab = 'livraison';
     let activeStatsPeriod = 'day';
+    let editingId = null; // id de la commande en cours de modification
 
     // ==========================================
     // CHARGEMENT / SAUVEGARDE LOCALSTORAGE
@@ -714,6 +736,17 @@
                   Terminée le ${new Date(order.completedAt || order.createdAt).toLocaleDateString('fr-FR')}
                 </div>
               `}
+
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="editOrder(${order.id})"
+                  class="py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 font-bold text-sm active:scale-95 transition">
+                  Modifier
+                </button>
+                <button type="button" onclick="deleteOrder(${order.id})"
+                  class="py-2.5 rounded-xl border-2 border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 font-bold text-sm active:scale-95 transition">
+                  Supprimer
+                </button>
+              </div>
             </div>
           </article>
         `;
@@ -751,6 +784,15 @@
     function parseWhatsappMessage(text) {
       if (!text || !text.trim()) return;
 
+      // Nouvelle commande : ne rien garder d'un message précédent
+      if (editingId === null) {
+        ['formName', 'formPhone', 'formLocation', 'formProducts', 'formPrice'].forEach(id => {
+          document.getElementById(id).value = '';
+        });
+        document.getElementById('formQty').value = 1;
+        highlightPriceButton('');
+      }
+
       // 1. Numéro ivoirien (10 chiffres commençant par 01, 05 ou 07)
       const phoneMatch = text.match(/(?:(?:\+225|00225)\s*)?(0[157](?:[\s.-]?\d{2}){4})/);
       if (phoneMatch) {
@@ -758,7 +800,8 @@
       }
 
       // 2. Prix en F CFA
-      const priceMatch = text.match(/(\d{1,3}(?:[\s.,]\d{3})+|\d{4,6})\s*(?:f\s*cfa|fcfa|f\b)/i);
+      const priceMatch = text.match(/(\d{1,3}(?:[\s.,]\d{3})+|\d{4,6})\s*(?:f\s*cfa|fcfa|f\b)/i)
+        || text.match(/(?:total|prix|montant)\s*[:=\-]?\s*(\d{1,3}(?:[\s.,]\d{3})+(?!\d)|\d{4,6}(?!\d))/i);
       if (priceMatch) {
         const cleanPrice = priceMatch[1].replace(/[\s.,]/g, '');
         document.getElementById('formPrice').value = cleanPrice;
@@ -771,29 +814,29 @@
         document.getElementById('formQty').value = qtyMatch[1];
       }
 
-      // 4. Produits détectés
-      const keywords = ['poudre de cacao', 'cacao', 'cannelle', 'chocolat noir', 'chocolat', 'beurre de cacao'];
-      const foundProducts = keywords.filter(k => text.toLowerCase().includes(k));
-      if (foundProducts.length > 0) {
-        // Capitaliser proprement sans doublons évidents
-        const unique = [...new Set(foundProducts)];
-        document.getElementById('formProducts').value = unique.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(', ');
-      }
-
-      // 5. Lieu / Lien Google Maps ou quartiers d'Abidjan
-      const urlMatch = text.match(/(https?:\/\/[^\s]+)/i);
-      if (urlMatch) {
-        document.getElementById('formLocation').value = urlMatch[1];
-      } else {
-        const quartiers = ['Marcory', 'Zone 4', 'Cocody', 'Angré', 'Riviera', 'Treichville', 'Plateau', 'Yopougon', 'Koumassi', 'Abobo', 'Adjamé', 'Bingerville', 'Port-Bouët', 'Anoumabo'];
-        const foundQuartier = quartiers.find(q => text.toLowerCase().includes(q.toLowerCase()));
-        if (foundQuartier) {
-          document.getElementById('formLocation').value = foundQuartier;
+      // 4. Produits détectés (du plus précis au plus général, pour éviter les doublons)
+      const keywords = ['beurre de cacao', 'poudre de cacao', 'chocolat noir', 'cannelle', 'chocolat', 'cacao'];
+      let remaining = text.toLowerCase();
+      const found = [];
+      keywords.forEach(k => {
+        if (remaining.includes(k)) {
+          found.push(k.charAt(0).toUpperCase() + k.slice(1));
+          remaining = remaining.split(k).join(' ');
         }
+      });
+      if (found.length > 0) {
+        document.getElementById('formProducts').value = found.join(', ');
       }
 
-      // 6. Nom (ex: "je suis Awa Kouassi", "nom: ...")
-      const nameMatch = text.match(/(?:je suis|je m'appelle|nom\s*[:\-])\s*([A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+)?)/i);
+      // 5. Lieu : lien Google Maps, sinon adresse complète
+      const urlMatch = text.match(/(https?:\/\/[^\s]+)/i);
+      const address = urlMatch ? urlMatch[1] : extractAddress(text);
+      if (address) {
+        document.getElementById('formLocation').value = address;
+      }
+
+      // 6. Nom (ex: "je suis Awa Kouassi", "moi c'est Koné", "nom: ...")
+      const nameMatch = text.match(/(?:je suis|je m'appelle|je m’appelle|moi c'est|moi c’est|(?:^|\s)nom\s*[:\-])[ \t]*(?!(?:à|a|au|aux|à côté|de|du|dans|chez|vers|en|sur|intéressée?)(?=\s|$))([A-Za-zÀ-ÿ'’\-]+(?:[ \t]+(?!(?:à|au|de|et|je)(?=\s|$))[A-Za-zÀ-ÿ'’\-]+)?)/i);
       if (nameMatch) {
         document.getElementById('formName').value = nameMatch[1].trim();
       }
@@ -801,11 +844,38 @@
       // 7. Type (expédition si mention de gare/intérieur)
       if (/exp[eé]dition|gare|utb|bouak[eé]|yamoussoukro|korhogo|san-p[eé]dro|daloa/i.test(text)) {
         setFormType('expedition');
-      } else {
+      } else if (editingId === null) {
         setFormType('livraison');
       }
 
-      showToast('Champs remplis ! Vérifie avant d’enregistrer.');
+      const missing = [['formName', 'nom'], ['formPhone', 'téléphone'], ['formLocation', 'lieu'], ['formProducts', 'produits'], ['formPrice', 'prix']]
+        .filter(([id]) => !document.getElementById(id).value)
+        .map(([, label]) => label);
+      showToast(missing.length ? `À compléter : ${missing.join(', ')}` : 'Champs remplis ! Vérifie avant d’enregistrer.');
+    }
+
+    function extractAddress(text) {
+      const quartiers = /marcory|zone 4|cocody|angré|riviera|treichville|plateau|yopougon|koumassi|abobo|adjamé|bingerville|port-bouët|anoumabo/i;
+      const details = /(^|\s)(rue|avenue|boulevard|bd|carrefour|tranche|cité|immeuble|villa|porte|près|pres|face|derrière|devant|non loin|côté|pharmacie|école|église|mosquée|marché|station|gare|terminus|lot|îlot)(?=\s|$)|\d+\s*(e|è|ème|eme)\s+tranche/i;
+      const stop = /fcfa|f\s*cfa|total|je veux|je voudrais|je souhaite|paquet|sachet|cacao|cannelle|chocolat|merci|(\d[\s.-]?){10}/i;
+
+      // Une ligne « Adresse : ... » ou « Lieu : ... » est reprise en entier
+      const labelled = text.match(/(?:adresse|lieu|quartier)\s*[:\-]\s*([^\n]+)/i);
+      if (labelled) return labelled[1].trim();
+
+      const parts = text.split(/[\n,;!?]+|\.(?=\s|$)/).map(p => p.trim()).filter(Boolean);
+      const start = parts.findIndex(p => quartiers.test(p));
+      if (start === -1) return '';
+
+      const result = [parts[start]];
+      for (let i = start + 1; i < parts.length; i++) {
+        const p = parts[i];
+        if (stop.test(p) || !(quartiers.test(p) || details.test(p))) break;
+        result.push(p);
+      }
+      return result.join(', ')
+        .replace(/^.*?(?:j'habite|je suis|je reste|livraison|livrer)\s+(?:à|a|au|aux)\s+/i, '')
+        .trim();
     }
 
     function setFormType(type) {
@@ -899,13 +969,41 @@
 
     // Modale Ajout
     const modalAdd = document.getElementById('modalAdd');
-    document.getElementById('btnAddOrder').addEventListener('click', () => {
+    function openOrderModal(order) {
+      editingId = order ? order.id : null;
       document.getElementById('orderForm').reset();
       document.getElementById('whatsappInput').value = '';
-      setFormType(activeTab);
-      highlightPriceButton('');
+      document.getElementById('modalAddTitle').textContent = order ? `Modifier la commande #${order.id}` : 'Nouvelle commande';
+      document.getElementById('btnSubmitOrder').textContent = order ? 'ENREGISTRER LES MODIFICATIONS' : 'ENREGISTRER LA COMMANDE';
+      if (order) {
+        document.getElementById('formName').value = order.name;
+        document.getElementById('formPhone').value = order.phone;
+        document.getElementById('formLocation').value = order.location;
+        document.getElementById('formProducts').value = order.products;
+        document.getElementById('formQty').value = order.quantity;
+        document.getElementById('formPrice').value = order.price;
+      }
+      setFormType(order ? order.type : activeTab);
+      highlightPriceButton(order ? order.price : '');
       modalAdd.classList.remove('hidden');
-    });
+    }
+
+    function editOrder(id) {
+      const order = orders.find(o => o.id === id);
+      if (order) openOrderModal(order);
+    }
+
+    function deleteOrder(id) {
+      const order = orders.find(o => o.id === id);
+      if (!order) return;
+      if (!confirm(`Supprimer définitivement la commande #${id} de ${order.name} ?`)) return;
+      orders = orders.filter(o => o.id !== id);
+      saveState();
+      renderOrders();
+      showToast(`Commande #${id} supprimée`);
+    }
+
+    document.getElementById('btnAddOrder').addEventListener('click', () => openOrderModal(null));
 
     document.getElementById('btnCloseAdd').addEventListener('click', () => {
       modalAdd.classList.add('hidden');
@@ -926,14 +1024,34 @@
       highlightPriceButton(e.target.value);
     });
 
-    document.getElementById('btnParseWhatsapp').addEventListener('click', () => {
-      parseWhatsappMessage(document.getElementById('whatsappInput').value);
+    const whatsappInput = document.getElementById('whatsappInput');
+
+    // Un appui : lit le presse-papiers si la zone est vide, puis remplit
+    document.getElementById('btnParseWhatsapp').addEventListener('click', async () => {
+      if (!whatsappInput.value.trim()) {
+        try {
+          whatsappInput.value = await navigator.clipboard.readText();
+        } catch (e) {
+          whatsappInput.focus();
+          showToast('Collage bloqué : colle le message dans la zone');
+          return;
+        }
+      }
+      if (!whatsappInput.value.trim()) {
+        showToast('Copie d’abord un message WhatsApp');
+        return;
+      }
+      parseWhatsappMessage(whatsappInput.value);
+    });
+
+    // Collage manuel : remplissage immédiat
+    whatsappInput.addEventListener('paste', () => {
+      setTimeout(() => parseWhatsappMessage(whatsappInput.value), 0);
     });
 
     document.getElementById('orderForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      const newOrder = {
-        id: nextId++,
+      const data = {
         type: document.getElementById('formType').value,
         name: document.getElementById('formName').value.trim(),
         phone: document.getElementById('formPhone').value.trim(),
@@ -941,17 +1059,27 @@
         products: document.getElementById('formProducts').value.trim(),
         quantity: parseInt(document.getElementById('formQty').value, 10) || 1,
         price: parseInt(document.getElementById('formPrice').value, 10) || 0,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
-        completedAt: null,
       };
 
-      orders.unshift(newOrder);
-      activeTab = newOrder.type;
+      const existing = orders.find(o => o.id === editingId);
+      if (existing) {
+        Object.assign(existing, data); // le statut et les dates sont conservés
+      } else {
+        orders.unshift({
+          id: nextId++,
+          ...data,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+          completedAt: null,
+        });
+      }
+
+      activeTab = data.type;
       saveState();
       renderOrders();
       modalAdd.classList.add('hidden');
-      showToast(`Commande #${newOrder.id} enregistrée !`);
+      showToast(existing ? `Commande #${existing.id} modifiée !` : `Commande #${nextId - 1} enregistrée !`);
+      editingId = null;
     });
 
     // Modale Paramètres & Stats
@@ -1027,12 +1155,53 @@
       saveState();
     });
 
+    // ==========================================
+    // INSCRIPTION (filtre simple, pas une sécurité forte)
+    // ==========================================
+    const USER_KEY = 'cacao_express_user_v1';
+    const CODE_HASH = 2498488535;
+
+    function hashCode(str) {
+      let h = 0x811c9dc5;
+      for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
+      return h;
+    }
+
+    function enterApp(firstName) {
+      document.getElementById('userGreeting').textContent = `Bonjour, ${firstName}`;
+      document.getElementById('signupScreen').classList.add('hidden');
+      document.getElementById('app').inert = false;
+    }
+
+    function initSignup() {
+      let firstName = null;
+      try { firstName = localStorage.getItem(USER_KEY); } catch (e) {}
+      if (firstName) enterApp(firstName);
+      else document.getElementById('app').inert = true;
+    }
+
+    document.getElementById('signupForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const firstName = document.getElementById('signupName').value.trim();
+      const code = document.getElementById('signupCode').value.trim();
+      const error = document.getElementById('signupError');
+      if (!firstName) return;
+      if (hashCode(code) !== CODE_HASH) {
+        error.classList.remove('hidden');
+        return;
+      }
+      error.classList.add('hidden');
+      try { localStorage.setItem(USER_KEY, firstName); } catch (e) {}
+      enterApp(firstName);
+    });
+
     // Initialisation au chargement
     window.addEventListener('load', () => {
       loadState();
       applyTheme();
       setSettingsSubTab('stats');
       renderOrders();
+      initSignup();
     });
   </script>
 </body>
