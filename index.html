@@ -18,17 +18,20 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
+  <script src="./supabase-config.js"></script>
   <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
+    if (window.tailwind) {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'system-ui', 'sans-serif'],
+            },
           },
         },
-      },
-    };
+      };
+    }
   </script>
 
   <style>
@@ -36,6 +39,9 @@
       --primary-color: #F97316;
       --primary-text: #FFFFFF;
       --primary-soft: rgba(249, 115, 22, 0.14);
+      --glass-rgb: 249, 115, 22;
+      --glass-opacity: 0.72;
+      --glass-blur: 18px;
     }
 
     body {
@@ -43,6 +49,8 @@
       -webkit-tap-highlight-color: transparent;
       overscroll-behavior-y: contain;
     }
+
+    .hidden { display: none !important; }
 
     .bg-primary {
       background-color: var(--primary-color) !important;
@@ -80,6 +88,32 @@
       animation: fadeIn 0.2s ease-out;
     }
 
+    @keyframes orderAdded {
+      from { opacity: 0; transform: translateY(18px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    @keyframes orderCompleted {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.035); }
+      100% { transform: scale(1); }
+    }
+
+    .animate-order-added { animation: orderAdded 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .animate-order-completed { animation: orderCompleted 0.55s ease-out; }
+
+    .liquid-glass {
+      background: rgba(var(--glass-rgb), var(--glass-opacity));
+      border: 1px solid rgba(255, 255, 255, 0.42);
+      box-shadow: 0 8px 30px rgba(15, 23, 42, 0.16), inset 0 1px rgba(255, 255, 255, 0.42);
+      -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+      backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .animate-order-added, .animate-order-completed { animation-duration: 0.01ms; }
+    }
+
     /* Masquer les barres de défilement horizontales */
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -98,18 +132,24 @@
           </svg>
         </div>
         <h2 class="text-2xl font-extrabold text-primary">Cacao Express</h2>
-        <p class="text-sm text-slate-500 mt-1">Accès privé : inscrivez-vous pour continuer.</p>
+        <p class="text-sm text-slate-500 mt-1">Connectez-vous pour accéder aux commandes de l’équipe.</p>
       </div>
-      <div>
+      <div id="signupNameField">
         <label for="signupName" class="block text-sm font-bold mb-1">Votre prénom</label>
         <input id="signupName" type="text" required maxlength="30" autocomplete="given-name" class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
       </div>
       <div>
-        <label for="signupCode" class="block text-sm font-bold mb-1">Code privé</label>
-        <input id="signupCode" type="password" required autocomplete="off" autocapitalize="off" class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+        <label for="signupEmail" class="block text-sm font-bold mb-1">Adresse e-mail</label>
+        <input id="signupEmail" type="email" required autocomplete="email" class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
       </div>
-      <p id="signupError" class="hidden text-sm font-bold text-red-600">Code incorrect. Attention aux majuscules.</p>
-      <button type="submit" class="bg-primary w-full py-4 rounded-2xl font-extrabold">S'INSCRIRE</button>
+      <div>
+        <label for="signupPassword" class="block text-sm font-bold mb-1">Mot de passe</label>
+        <input id="signupPassword" type="password" required minlength="8" autocomplete="current-password" class="w-full rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-medium focus:outline-none focus:border-primary" />
+      </div>
+      <p id="signupError" class="hidden text-sm font-bold text-red-600" role="alert"></p>
+      <button id="btnSubmitAuth" type="submit" class="bg-primary w-full py-4 rounded-2xl font-extrabold">SE CONNECTER</button>
+      <button id="btnToggleAuthMode" type="button" class="w-full text-sm font-bold text-primary">Créer un compte</button>
+      <p id="backendSetupNotice" class="hidden text-xs text-center text-amber-700 dark:text-amber-300">La connexion Supabase n’est pas encore configurée. Renseignez supabase-config.js et appliquez supabase-schema.sql.</p>
     </form>
   </div>
 
@@ -150,7 +190,7 @@
       </div>
 
       <!-- DEUX GROS ONGLETS : LIVRAISON & EXPÉDITION -->
-      <div class="grid grid-cols-2 px-2 pb-0">
+      <div id="orderTypeTabs" class="grid grid-cols-2 px-2 pb-0">
         <button id="tabLivraison" data-tab="livraison"
           class="py-3.5 text-sm font-extrabold tracking-wide uppercase flex items-center justify-center gap-2 border-b-4 transition-all">
           <span>Livraison</span>
@@ -181,13 +221,38 @@
       <!-- Généré dynamiquement par JS -->
     </main>
 
-    <!-- BOUTON FLOTTANT "+" (AJOUTER UNE COMMANDE) -->
-    <button id="btnAddOrder" aria-label="Ajouter une commande"
-      class="bg-primary fixed bottom-6 right-5 sm:right-auto sm:ml-[23rem] w-16 h-16 rounded-full shadow-2xl flex items-center justify-center active:scale-90 transition-transform z-30 border-4 border-white dark:border-slate-900">
-      <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
-      </svg>
-    </button>
+    <main id="messagesView" class="hidden flex-1 px-3 pt-3 pb-28 overflow-y-auto">
+      <h2 class="text-lg font-extrabold mb-3">Messagerie de l’équipe</h2>
+      <div id="messagesSetupNotice" class="hidden rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100">La messagerie partagée nécessite la configuration Supabase de l’application.</div>
+      <div id="messagesList" class="space-y-2"></div>
+      <form id="messageForm" class="fixed bottom-20 left-1/2 z-20 flex w-[min(100%-1.5rem,26rem)] -translate-x-1/2 gap-2 rounded-2xl p-2 liquid-glass">
+        <input id="messageInput" maxlength="1000" required placeholder="Écrire un message…" class="min-w-0 flex-1 rounded-xl bg-white/70 px-3 py-2 text-sm text-slate-900 focus:outline-none dark:bg-slate-900/70 dark:text-white" />
+        <button type="submit" class="bg-primary rounded-xl px-4 font-extrabold text-sm">Envoyer</button>
+      </form>
+    </main>
+
+    <main id="historyView" class="hidden flex-1 px-3 pt-3 pb-28 overflow-y-auto">
+      <h2 class="text-lg font-extrabold mb-3">Historique des commandes livrées</h2>
+      <div id="historyList" class="space-y-3"></div>
+    </main>
+
+    <nav id="bottomNav" aria-label="Navigation principale" class="liquid-glass fixed bottom-3 left-1/2 z-40 grid w-[min(100%-1.5rem,26rem)] -translate-x-1/2 grid-cols-4 items-center rounded-2xl px-2 py-2 text-slate-700 dark:text-slate-100">
+      <button type="button" data-view="orders" aria-label="Commandes" class="nav-view flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v14H4zM8 9h8M8 13h8"></path></svg>
+        Commandes
+      </button>
+      <button type="button" id="btnAddOrder" aria-label="Ajouter une commande" class="bg-primary mx-auto flex h-12 w-12 items-center justify-center rounded-full shadow-lg transition active:scale-90">
+        <svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
+      </button>
+      <button type="button" data-view="messages" aria-label="Messagerie" class="nav-view flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 01-.9-3.8A8.5 8.5 0 018.7 3.9a8.4 8.4 0 013.8-.9h.5a8.5 8.5 0 018 8z"></path></svg>
+        Messages
+      </button>
+      <button type="button" data-view="history" aria-label="Historique" class="nav-view flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-bold">
+        <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8m0-5v5h5m4-1v5l3 2"></path></svg>
+        Historique
+      </button>
+    </nav>
 
     <!-- ========================================== -->
     <!-- MODALE : AJOUTER / MODIFIER UNE COMMANDE   -->
@@ -387,6 +452,25 @@
               </div>
             </div>
 
+            <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-3">
+              <div>
+                <h3 class="font-extrabold text-sm">Liquid Glass</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Transparence et teinte appliquées à la barre et aux panneaux</p>
+              </div>
+              <label class="flex items-center justify-between gap-3 text-sm font-semibold">
+                Teinte du verre
+                <input id="glassColorPicker" type="color" value="#F97316" aria-label="Couleur du verre" class="h-10 w-12 rounded-lg border p-0.5" />
+              </label>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                Transparence <span id="glassOpacityValue">72 %</span>
+                <input id="glassOpacity" type="range" min="15" max="95" value="72" class="mt-2 w-full accent-orange-500" />
+              </label>
+              <label class="block text-xs font-bold text-slate-600 dark:text-slate-300">
+                Flou <span id="glassBlurValue">18 px</span>
+                <input id="glassBlur" type="range" min="4" max="32" value="18" class="mt-2 w-full accent-orange-500" />
+              </label>
+            </div>
+
             <!-- Mode sombre -->
             <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
               <div>
@@ -419,10 +503,11 @@
                 </svg>
               </div>
               <div>
-                <p class="font-extrabold text-sm text-emerald-900 dark:text-emerald-200">Mode hors-ligne actif</p>
-                <p class="text-xs text-emerald-800/80 dark:text-emerald-300/80">Toutes vos commandes et statistiques sont sauvegardées localement sur ce téléphone.</p>
+                <p id="syncStatusTitle" class="font-extrabold text-sm text-emerald-900 dark:text-emerald-200">Données enregistrées</p>
+                <p id="syncStatusText" class="text-xs text-emerald-800/80 dark:text-emerald-300/80">Les commandes partagées nécessitent une connexion.</p>
               </div>
             </div>
+            <button type="button" id="btnLogout" class="w-full rounded-xl border border-slate-300 py-3 text-sm font-bold dark:border-slate-700">Se déconnecter</button>
           </div>
         </div>
       </div>
@@ -442,7 +527,9 @@
       orders: 'cacao_express_orders_v1',
       settings: 'cacao_express_settings_v1',
       nextId: 'cacao_express_next_id_v1',
+      session: 'cacao_express_auth_session_v1',
     };
+    const SUPABASE_CONFIG = window.CACAO_SUPABASE_CONFIG || {};
 
     const defaultOrders = [
       {
@@ -503,14 +590,24 @@
       primaryColor: '#F97316',
       darkMode: false,
       showReminders: true,
+      glassColor: '#F97316',
+      glassOpacity: 0.72,
+      glassBlur: 18,
     };
 
     let orders = [];
+    let messages = [];
     let settings = { ...defaultSettings };
     let nextId = 5;
     let activeTab = 'livraison';
     let activeStatsPeriod = 'day';
     let editingId = null; // id de la commande en cours de modification
+    let currentUser = null;
+    let authSession = null;
+    let remoteReady = false;
+    let authMode = 'login';
+    let activeView = 'orders';
+    let orderAnimation = null;
 
     // ==========================================
     // CHARGEMENT / SAUVEGARDE LOCALSTORAGE
@@ -540,6 +637,182 @@
       }
     }
 
+    function backendConfigured() {
+      return typeof SUPABASE_CONFIG.url === 'string'
+        && /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(SUPABASE_CONFIG.url.trim())
+        && typeof SUPABASE_CONFIG.anonKey === 'string'
+        && SUPABASE_CONFIG.anonKey.trim().length > 20;
+    }
+
+    async function readResponse(response) {
+      const body = await response.text();
+      let data = null;
+      try { data = body ? JSON.parse(body) : null; } catch (e) { data = body; }
+      if (!response.ok) {
+        const detail = data && (data.msg || data.message || data.error_description || data.error);
+        throw new Error(detail || `Erreur serveur (${response.status})`);
+      }
+      return data;
+    }
+
+    async function authRequest(path, body) {
+      const response = await fetch(`${SUPABASE_CONFIG.url.replace(/\/$/, '')}/auth/v1/${path}`, {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_CONFIG.anonKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
+      });
+      return readResponse(response);
+    }
+
+    function storeSession(session) {
+      if (!session || !session.access_token || !session.refresh_token) {
+        throw new Error('La connexion n’a pas retourné de session valide.');
+      }
+      const expiresAt = session.expires_at || Math.floor(Date.now() / 1000) + Number(session.expires_in || 3600);
+      authSession = { ...session, expires_at: expiresAt };
+      localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(authSession));
+    }
+
+    async function getSession() {
+      if (!authSession) {
+        try {
+          authSession = JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || 'null');
+        } catch (error) {
+          localStorage.removeItem(STORAGE_KEYS.session);
+        }
+      }
+      if (!authSession) return null;
+      if (Number(authSession.expires_at) > Math.floor(Date.now() / 1000) + 60) return authSession;
+      try {
+        const refreshed = await authRequest('token?grant_type=refresh_token', { refresh_token: authSession.refresh_token });
+        storeSession(refreshed);
+        return authSession;
+      } catch (error) {
+        authSession = null;
+        localStorage.removeItem(STORAGE_KEYS.session);
+        return null;
+      }
+    }
+
+    async function authUser() {
+      const session = await getSession();
+      if (!session) return null;
+      const response = await fetch(`${SUPABASE_CONFIG.url.replace(/\/$/, '')}/auth/v1/user`, {
+        headers: { apikey: SUPABASE_CONFIG.anonKey, Authorization: `Bearer ${session.access_token}` },
+      });
+      return readResponse(response);
+    }
+
+    async function databaseRequest(path, { method = 'GET', body, prefer } = {}) {
+      const session = await getSession();
+      if (!session) throw new Error('Votre session a expiré. Reconnectez-vous.');
+      const headers = {
+        apikey: SUPABASE_CONFIG.anonKey,
+        Authorization: `Bearer ${session.access_token}`,
+        Accept: 'application/json',
+      };
+      if (body !== undefined) headers['Content-Type'] = 'application/json';
+      if (prefer) headers.Prefer = prefer;
+      const response = await fetch(`${SUPABASE_CONFIG.url.replace(/\/$/, '')}/rest/v1/${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      return readResponse(response);
+    }
+
+    function mapOrder(row) {
+      return {
+        id: Number(row.id),
+        type: row.type,
+        name: row.name,
+        phone: row.phone,
+        location: row.location,
+        products: row.products,
+        quantity: Number(row.quantity),
+        price: Number(row.price),
+        status: row.status,
+        createdAt: row.created_at,
+        completedAt: row.completed_at,
+        createdBy: row.created_by,
+        archived: Boolean(row.is_archived),
+      };
+    }
+
+    function mapMessage(row) {
+      return {
+        id: Number(row.id),
+        senderEmail: row.sender_email,
+        senderName: row.sender_name,
+        body: row.body,
+        createdAt: row.created_at,
+      };
+    }
+
+    async function verifyMembershipAndLoad(user) {
+      currentUser = user;
+      const email = String(user.email || '').toLowerCase();
+      const members = await databaseRequest(`team_members?select=email&email=eq.${encodeURIComponent(email)}`);
+      if (!members.length) throw new Error('Ce compte n’est pas encore autorisé par l’administrateur.');
+      const [sharedOrders, sharedMessages] = await Promise.all([
+        databaseRequest('orders?select=*&order=created_at.desc'),
+        databaseRequest('messages?select=*&order=created_at.asc&limit=200'),
+      ]);
+      orders = sharedOrders.map(mapOrder);
+      messages = sharedMessages.map(mapMessage);
+      nextId = Math.max(0, ...orders.map(order => order.id)) + 1;
+      remoteReady = true;
+      saveState();
+      updateSyncStatus();
+      renderOrders();
+      renderHistory();
+      renderMessages();
+      startMessagePolling();
+    }
+
+    function updateSyncStatus() {
+      const title = document.getElementById('syncStatusTitle');
+      const text = document.getElementById('syncStatusText');
+      if (remoteReady) {
+        title.textContent = 'Synchronisation active';
+        text.textContent = `Commandes et messages partagés avec l’équipe (${currentUser.email}).`;
+      } else {
+        title.textContent = 'Connexion Supabase requise';
+        text.textContent = 'Connectez-vous avec un compte autorisé pour synchroniser les commandes et messages.';
+      }
+    }
+
+    async function refreshMessages() {
+      if (!remoteReady) return;
+      const rows = await databaseRequest('messages?select=*&order=created_at.asc&limit=200');
+      messages = rows.map(mapMessage);
+      renderMessages();
+    }
+
+    async function refreshSharedOrders() {
+      if (!remoteReady) return;
+      const rows = await databaseRequest('orders?select=*&order=created_at.desc');
+      orders = rows.map(mapOrder);
+      nextId = Math.max(0, ...orders.map(order => order.id)) + 1;
+      renderOrders();
+      renderHistory();
+      if (!document.getElementById('modalSettings').classList.contains('hidden')) renderStats();
+    }
+
+    function startMessagePolling() {
+      clearInterval(window._messagePollTimer);
+      window._messagePollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          Promise.all([refreshMessages(), refreshSharedOrders()]).catch(error => {
+            console.error('Échec de synchronisation des données :', error);
+          });
+        }
+      }, 5000);
+    }
+
     // ==========================================
     // UTILITAIRES : COULEUR & CONTRASTE AUTO
     // ==========================================
@@ -566,6 +839,15 @@
       root.style.setProperty('--primary-soft', `rgba(${r}, ${g}, ${b}, 0.14)`);
 
       document.getElementById('colorPicker').value = settings.primaryColor;
+      const glassRgb = hexToRgb(settings.glassColor);
+      root.style.setProperty('--glass-rgb', `${glassRgb.r}, ${glassRgb.g}, ${glassRgb.b}`);
+      root.style.setProperty('--glass-opacity', String(settings.glassOpacity));
+      root.style.setProperty('--glass-blur', `${settings.glassBlur}px`);
+      document.getElementById('glassColorPicker').value = settings.glassColor;
+      document.getElementById('glassOpacity').value = Math.round(settings.glassOpacity * 100);
+      document.getElementById('glassOpacityValue').textContent = `${Math.round(settings.glassOpacity * 100)} %`;
+      document.getElementById('glassBlur').value = settings.glassBlur;
+      document.getElementById('glassBlurValue').textContent = `${settings.glassBlur} px`;
 
       if (settings.darkMode) {
         root.classList.add('dark');
@@ -602,8 +884,8 @@
     // RENDU DE L'ÉCRAN PRINCIPAL
     // ==========================================
     function renderTabs() {
-      const livPending = orders.filter(o => o.type === 'livraison' && o.status !== 'done').length;
-      const expPending = orders.filter(o => o.type === 'expedition' && o.status !== 'done').length;
+      const livPending = orders.filter(o => !o.archived && o.type === 'livraison' && o.status !== 'done').length;
+      const expPending = orders.filter(o => !o.archived && o.type === 'expedition' && o.status !== 'done').length;
 
       document.getElementById('badgeLivraison').textContent = livPending;
       document.getElementById('badgeExpedition').textContent = expPending;
@@ -629,7 +911,7 @@
       const text = document.getElementById('reminderText');
       const pendingCount = orders.filter(o => o.status === 'pending').length;
 
-      if (settings.showReminders && pendingCount > 0) {
+      if (activeView === 'orders' && settings.showReminders && pendingCount > 0) {
         banner.classList.remove('hidden');
         text.textContent = pendingCount === 1
           ? 'Rappel : 1 commande est encore en attente de départ.'
@@ -665,7 +947,7 @@
       // Trier : en cours d'abord, puis en attente, puis terminées
       const orderRank = { in_progress: 0, pending: 1, done: 2 };
       const filtered = orders
-        .filter(o => o.type === activeTab)
+        .filter(o => o.type === activeTab && !o.archived)
         .sort((a, b) => (orderRank[a.status] - orderRank[b.status]) || (b.id - a.id));
 
       if (filtered.length === 0) {
@@ -690,8 +972,11 @@
           ? (isInProgress ? 'COMMANDE LIVRÉE' : 'EN COURS DE LIVRAISON')
           : (isInProgress ? 'COMMANDE EXPÉDIÉE' : "EN COURS D'EXPÉDITION");
 
+        const animationClass = orderAnimation && orderAnimation.id === order.id
+          ? (orderAnimation.type === 'added' ? 'animate-order-added' : 'animate-order-completed')
+          : '';
         return `
-          <article class="rounded-2xl border-2 ${isDone ? 'border-slate-200 dark:border-slate-800 opacity-75' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 shadow-sm overflow-hidden">
+          <article class="${animationClass} rounded-2xl border-2 ${isDone ? 'border-slate-200 dark:border-slate-800 opacity-75' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 shadow-sm overflow-hidden">
             <!-- Haut de la carte -->
             <div class="p-4 pb-3 space-y-2">
               <div class="flex items-center justify-between gap-2">
@@ -704,6 +989,7 @@
 
               <div>
                 <h3 class="text-lg font-extrabold leading-tight">${escapeHtml(order.name)}</h3>
+                ${order.createdBy ? `<p class="text-xs text-slate-500 mt-0.5">Ajoutée par ${escapeHtml(order.createdBy)}</p>` : ''}
                 <p class="text-sm text-slate-600 dark:text-slate-300 flex items-start gap-1.5 mt-1 font-medium">
                   <svg class="w-4 h-4 shrink-0 mt-0.5 text-primary" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path>
@@ -763,23 +1049,113 @@
           </article>
         `;
       }).join('');
+      orderAnimation = null;
     }
 
-    function advanceOrderStatus(id) {
+    function renderHistory() {
+      const container = document.getElementById('historyList');
+      const completed = orders
+        .filter(order => order.status === 'done')
+        .sort((a, b) => new Date(b.completedAt || b.createdAt) - new Date(a.completedAt || a.createdAt));
+      if (!completed.length) {
+        container.innerHTML = '<p class="py-12 text-center text-sm text-slate-500">Aucune commande livrée ou expédiée pour le moment.</p>';
+        return;
+      }
+      container.innerHTML = completed.map(order => `
+        <article class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-700 dark:bg-slate-800">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <p class="font-extrabold">#${order.id} · ${escapeHtml(order.name)}</p>
+              <p class="mt-1 text-xs text-slate-500">${order.type === 'livraison' ? 'Livraison' : 'Expédition'} · ${escapeHtml(order.location)}</p>
+              <p class="mt-1 text-xs text-slate-500">Terminée le ${new Date(order.completedAt || order.createdAt).toLocaleString('fr-FR')}</p>
+              ${order.createdBy ? `<p class="mt-1 text-xs text-slate-500">Ajoutée par ${escapeHtml(order.createdBy)}</p>` : ''}
+            </div>
+            <span class="shrink-0 font-extrabold">${formatCFA(order.price)}</span>
+          </div>
+          <p class="mt-3 rounded-xl bg-slate-50 p-2.5 text-sm dark:bg-slate-900">${escapeHtml(order.products)} · ${order.quantity} paq.</p>
+        </article>
+      `).join('');
+    }
+
+    function renderMessages() {
+      const container = document.getElementById('messagesList');
+      const notice = document.getElementById('messagesSetupNotice');
+      const form = document.getElementById('messageForm');
+      notice.classList.toggle('hidden', remoteReady);
+      form.classList.toggle('hidden', !remoteReady);
+      if (!remoteReady) {
+        container.innerHTML = '';
+        return;
+      }
+      if (!messages.length) {
+        container.innerHTML = '<p class="py-12 text-center text-sm text-slate-500">Aucun message. Lancez la conversation.</p>';
+        return;
+      }
+      container.innerHTML = messages.map(message => {
+        const mine = currentUser && message.senderEmail === currentUser.email;
+        return `
+          <article class="${mine ? 'ml-8 bg-primary text-white' : 'mr-8 bg-white dark:bg-slate-800'} rounded-2xl p-3 shadow-sm">
+            <div class="flex items-center justify-between gap-2 text-xs ${mine ? 'opacity-80' : 'text-slate-500'}">
+              <span class="font-extrabold">${escapeHtml(message.senderName)}</span>
+              <time>${new Date(message.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</time>
+            </div>
+            <p class="mt-1 whitespace-pre-wrap break-words text-sm">${escapeHtml(message.body)}</p>
+          </article>
+        `;
+      }).join('');
+      container.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    }
+
+    function setActiveView(view) {
+      activeView = view;
+      document.getElementById('ordersList').classList.toggle('hidden', view !== 'orders');
+      document.getElementById('messagesView').classList.toggle('hidden', view !== 'messages');
+      document.getElementById('historyView').classList.toggle('hidden', view !== 'history');
+      document.getElementById('orderTypeTabs').classList.toggle('hidden', view !== 'orders');
+      renderReminder();
+      document.querySelectorAll('.nav-view').forEach(button => {
+        const selected = button.dataset.view === view;
+        button.classList.toggle('bg-white/35', selected);
+        button.setAttribute('aria-current', selected ? 'page' : 'false');
+      });
+      if (view === 'history') renderHistory();
+      if (view === 'messages') {
+        renderMessages();
+        if (remoteReady) refreshMessages().catch(error => showToast(`Messagerie indisponible : ${error.message}`));
+      }
+    }
+
+    async function advanceOrderStatus(id) {
       const order = orders.find(o => o.id === id);
       if (!order) return;
 
-      if (order.status === 'pending') {
-        order.status = 'in_progress';
+      const nextStatus = order.status === 'pending' ? 'in_progress' : 'done';
+      const completedAt = nextStatus === 'done' ? new Date().toISOString() : order.completedAt;
+      try {
+        if (remoteReady) {
+          await databaseRequest(`orders?id=eq.${id}`, {
+            method: 'PATCH',
+            body: { status: nextStatus, completed_at: completedAt },
+            prefer: 'return=minimal',
+          });
+        }
+      } catch (error) {
+        showToast(`Mise à jour impossible : ${error.message}`);
+        return;
+      }
+
+      order.status = nextStatus;
+      order.completedAt = completedAt;
+      if (nextStatus === 'in_progress') {
         showToast(`Commande #${id} en cours !`);
-      } else if (order.status === 'in_progress') {
-        order.status = 'done';
-        order.completedAt = new Date().toISOString();
+      } else {
+        orderAnimation = { id, type: 'completed' };
         showToast(`Commande #${id} terminée 🎉`);
       }
 
       saveState();
       renderOrders();
+      renderHistory();
     }
 
     function escapeHtml(str) {
@@ -854,9 +1230,9 @@
       }
 
       // 7. Type (expédition si mention de gare/intérieur)
-      if (/exp[eé]dition|gare|utb|bouak[eé]|yamoussoukro|korhogo|san-p[eé]dro|daloa/i.test(text)) {
+      if (/(?:exp[eé]di(?:e|é|er|tion)|envoi(?:er)?\s+(?:à|vers)|gare|utb|bouak[eé]|yamoussoukro|korhogo|san-p[eé]dro|daloa)/i.test(text)) {
         setFormType('expedition');
-      } else if (editingId === null) {
+      } else if (/(?:livraison|livrer|livr[eé]e?\s+(?:à|au|chez)|domicile)/i.test(text) || editingId === null) {
         setFormType('livraison');
       }
 
@@ -871,9 +1247,9 @@
       const details = /(^|\s)(rue|avenue|boulevard|bd|carrefour|tranche|cité|immeuble|villa|porte|près|pres|face|derrière|devant|non loin|côté|pharmacie|école|église|mosquée|marché|station|gare|terminus|lot|îlot)(?=\s|$)|\d+\s*(e|è|ème|eme)\s+tranche/i;
       const stop = /fcfa|f\s*cfa|total|je veux|je voudrais|je souhaite|paquet|sachet|cacao|cannelle|chocolat|merci|(\d[\s.-]?){10}/i;
 
-      // Une ligne « Adresse : ... » ou « Lieu : ... » est reprise en entier
+      // Une ligne « Adresse : ... » ou « Lieu : ... » est reprise sans les détails de commande.
       const labelled = text.match(/(?:adresse|lieu|quartier)\s*[:\-]\s*([^\n]+)/i);
-      if (labelled) return labelled[1].trim();
+      if (labelled) return trimAddress(labelled[1]);
 
       const parts = text.split(/[\n,;!?]+|\.(?=\s|$)/).map(p => p.trim()).filter(Boolean);
       const start = parts.findIndex(p => quartiers.test(p));
@@ -885,8 +1261,16 @@
         if (stop.test(p) || !(quartiers.test(p) || details.test(p))) break;
         result.push(p);
       }
-      return result.join(', ')
+      return trimAddress(result.join(', ')
         .replace(/^.*?(?:j'habite|je suis|je reste|livraison|livrer)\s+(?:à|a|au|aux)\s+/i, '')
+        .trim());
+    }
+
+    function trimAddress(value) {
+      return value
+        .replace(/\b(?:produits?|articles?|commande|je veux|je voudrais|je souhaite|total|prix|montant|pour|quantit[eé])\b[\s\S]*$/i, '')
+        .replace(/(?:,|;|\s)\s*(?:\+?225\s*)?(?:0[157](?:[\s.-]?\d{2}){4})[\s\S]*$/i, '')
+        .replace(/[,. ;]+$/, '')
         .trim();
     }
 
@@ -1008,14 +1392,30 @@
     function deleteOrder(id) {
       const order = orders.find(o => o.id === id);
       if (!order) return;
-      if (!confirm(`Supprimer définitivement la commande #${id} de ${order.name} ?`)) return;
-      orders = orders.filter(o => o.id !== id);
-      saveState();
-      renderOrders();
-      showToast(`Commande #${id} supprimée`);
+      if (!confirm(`Retirer la commande #${id} de ${order.name} ? Les commandes terminées resteront dans l’historique.`)) return;
+      const archive = order.status === 'done';
+      const request = remoteReady
+        ? databaseRequest(
+          `orders?id=eq.${id}`,
+          archive
+            ? { method: 'PATCH', body: { is_archived: true }, prefer: 'return=minimal' }
+            : { method: 'DELETE', prefer: 'return=minimal' },
+        )
+        : Promise.resolve();
+      request.then(() => {
+        if (archive) order.archived = true;
+        else orders = orders.filter(item => item.id !== id);
+        saveState();
+        renderOrders();
+        renderHistory();
+        showToast(archive ? `Commande #${id} déplacée dans l’historique` : `Commande #${id} supprimée`);
+      }).catch(error => showToast(`Suppression impossible : ${error.message}`));
     }
 
-    document.getElementById('btnAddOrder').addEventListener('click', () => openOrderModal(null));
+    document.getElementById('btnAddOrder').addEventListener('click', () => {
+      setActiveView('orders');
+      openOrderModal(null);
+    });
 
     document.getElementById('btnCloseAdd').addEventListener('click', () => {
       modalAdd.classList.add('hidden');
@@ -1061,7 +1461,7 @@
       setTimeout(() => parseWhatsappMessage(whatsappInput.value), 0);
     });
 
-    document.getElementById('orderForm').addEventListener('submit', (e) => {
+    document.getElementById('orderForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const data = {
         type: document.getElementById('formType').value,
@@ -1074,24 +1474,88 @@
       };
 
       const existing = orders.find(o => o.id === editingId);
-      if (existing) {
-        Object.assign(existing, data); // le statut et les dates sont conservés
-      } else {
-        orders.unshift({
-          id: nextId++,
-          ...data,
-          status: 'pending',
-          createdAt: new Date().toISOString(),
-          completedAt: null,
-        });
+      try {
+        if (remoteReady) {
+          if (existing) {
+            await databaseRequest(`orders?id=eq.${existing.id}`, {
+              method: 'PATCH',
+              body: {
+                type: data.type,
+                name: data.name,
+                phone: data.phone,
+                location: data.location,
+                products: data.products,
+                quantity: data.quantity,
+                price: data.price,
+              },
+              prefer: 'return=minimal',
+            });
+            Object.assign(existing, data);
+          } else {
+            const inserted = await databaseRequest('orders', {
+              method: 'POST',
+              body: {
+                ...data,
+                status: 'pending',
+                created_by: currentUser.user_metadata?.display_name || currentUser.email,
+              },
+              prefer: 'return=representation',
+            });
+            const created = mapOrder(inserted[0]);
+            orders.unshift(created);
+            orderAnimation = { id: created.id, type: 'added' };
+          }
+        } else if (existing) {
+          Object.assign(existing, data);
+        } else {
+          orders.unshift({
+            id: nextId++,
+            ...data,
+            status: 'pending',
+            createdAt: new Date().toISOString(),
+            completedAt: null,
+            archived: false,
+          });
+          orderAnimation = { id: orders[0].id, type: 'added' };
+        }
+      } catch (error) {
+        showToast(`Enregistrement impossible : ${error.message}`);
+        return;
       }
 
       activeTab = data.type;
       saveState();
       renderOrders();
+      renderHistory();
       modalAdd.classList.add('hidden');
-      showToast(existing ? `Commande #${existing.id} modifiée !` : `Commande #${nextId - 1} enregistrée !`);
+      showToast(existing ? `Commande #${existing.id} modifiée !` : `Commande #${orders[0].id} enregistrée !`);
       editingId = null;
+    });
+
+    document.querySelectorAll('.nav-view').forEach(button => {
+      button.addEventListener('click', () => setActiveView(button.dataset.view));
+    });
+
+    document.getElementById('messageForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const input = document.getElementById('messageInput');
+      const body = input.value.trim();
+      if (!body || !remoteReady) return;
+      try {
+        await databaseRequest('messages', {
+          method: 'POST',
+          body: {
+            sender_email: currentUser.email.toLowerCase(),
+            sender_name: currentUser.user_metadata?.display_name || currentUser.email,
+            body,
+          },
+          prefer: 'return=minimal',
+        });
+        input.value = '';
+        await refreshMessages();
+      } catch (error) {
+        showToast(`Envoi impossible : ${error.message}`);
+      }
     });
 
     // Modale Paramètres & Stats
@@ -1146,6 +1610,24 @@
       saveState();
     });
 
+    document.getElementById('glassColorPicker').addEventListener('input', e => {
+      settings.glassColor = e.target.value;
+      applyTheme();
+      saveState();
+    });
+
+    document.getElementById('glassOpacity').addEventListener('input', e => {
+      settings.glassOpacity = Number(e.target.value) / 100;
+      applyTheme();
+      saveState();
+    });
+
+    document.getElementById('glassBlur').addEventListener('input', e => {
+      settings.glassBlur = Number(e.target.value);
+      applyTheme();
+      saveState();
+    });
+
     document.querySelectorAll('.swatch-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         settings.primaryColor = btn.dataset.color;
@@ -1168,52 +1650,129 @@
     });
 
     // ==========================================
-    // INSCRIPTION (filtre simple, pas une sécurité forte)
+    // AUTHENTIFICATION & ACCÈS ÉQUIPE
     // ==========================================
-    const USER_KEY = 'cacao_express_user_v1';
-    const CODE_HASH = 2498488535;
-
-    function hashCode(str) {
-      let h = 0x811c9dc5;
-      for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193) >>> 0;
-      return h;
+    function showAuthError(message) {
+      const error = document.getElementById('signupError');
+      error.textContent = message;
+      error.classList.remove('hidden');
     }
 
-    function enterApp(firstName) {
-      document.getElementById('userGreeting').textContent = `Bonjour, ${firstName}`;
+    function setAuthMode(mode) {
+      authMode = mode;
+      const signup = mode === 'signup';
+      const nameField = document.getElementById('signupNameField');
+      const nameInput = document.getElementById('signupName');
+      nameField.classList.toggle('hidden', !signup);
+      nameInput.required = signup;
+      document.getElementById('signupPassword').autocomplete = signup ? 'new-password' : 'current-password';
+      document.getElementById('btnSubmitAuth').textContent = signup ? 'CRÉER MON COMPTE' : 'SE CONNECTER';
+      document.getElementById('btnToggleAuthMode').textContent = signup
+        ? 'J’ai déjà un compte'
+        : 'Créer un compte';
+      document.getElementById('signupError').classList.add('hidden');
+    }
+
+    async function enterApp(user) {
+      currentUser = user;
+      const displayName = user.user_metadata?.display_name || user.email;
+      document.getElementById('userGreeting').textContent = `Bonjour, ${displayName}`;
       document.getElementById('signupScreen').classList.add('hidden');
       document.getElementById('app').inert = false;
+      updateSyncStatus();
+      renderOrders();
+      renderHistory();
     }
 
-    function initSignup() {
-      let firstName = null;
-      try { firstName = localStorage.getItem(USER_KEY); } catch (e) {}
-      if (firstName) enterApp(firstName);
-      else document.getElementById('app').inert = true;
-    }
-
-    document.getElementById('signupForm').addEventListener('submit', (e) => {
-      e.preventDefault();
-      const firstName = document.getElementById('signupName').value.trim();
-      const code = document.getElementById('signupCode').value.trim();
-      const error = document.getElementById('signupError');
-      if (!firstName) return;
-      if (hashCode(code) !== CODE_HASH) {
-        error.classList.remove('hidden');
+    async function initializeSession() {
+      if (!backendConfigured()) {
+        document.getElementById('backendSetupNotice').classList.remove('hidden');
         return;
       }
+      const session = await getSession();
+      if (!session) return;
+      try {
+        const user = await authUser();
+        await verifyMembershipAndLoad(user);
+        await enterApp(user);
+      } catch (error) {
+        authSession = null;
+        localStorage.removeItem(STORAGE_KEYS.session);
+        showAuthError(error.message);
+      }
+    }
+
+    document.getElementById('btnToggleAuthMode').addEventListener('click', () => {
+      setAuthMode(authMode === 'login' ? 'signup' : 'login');
+    });
+
+    document.getElementById('signupForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const error = document.getElementById('signupError');
       error.classList.add('hidden');
-      try { localStorage.setItem(USER_KEY, firstName); } catch (e) {}
-      enterApp(firstName);
+      if (!backendConfigured()) {
+        showAuthError('La connexion Supabase n’est pas configurée. Consultez SUPABASE-SETUP.md.');
+        return;
+      }
+
+      const email = document.getElementById('signupEmail').value.trim().toLowerCase();
+      const password = document.getElementById('signupPassword').value;
+      try {
+        let response;
+        if (authMode === 'signup') {
+          const displayName = document.getElementById('signupName').value.trim();
+          response = await authRequest('signup', {
+            email,
+            password,
+            data: { display_name: displayName },
+          });
+          if (!response.access_token) {
+            setAuthMode('login');
+            showAuthError('Compte créé. Confirmez votre adresse e-mail, puis connectez-vous et demandez à l’administrateur l’accès à l’équipe.');
+            return;
+          }
+        } else {
+          response = await authRequest('token?grant_type=password', { email, password });
+        }
+
+        storeSession(response);
+        const user = await authUser();
+        await verifyMembershipAndLoad(user);
+        await enterApp(user);
+      } catch (requestError) {
+        if (authMode === 'signup' && /autorisé par l’administrateur/i.test(requestError.message)) {
+          authSession = null;
+          localStorage.removeItem(STORAGE_KEYS.session);
+          setAuthMode('login');
+          showAuthError('Compte créé. Demandez à l’administrateur d’ajouter votre adresse à la liste des membres, puis connectez-vous.');
+          return;
+        }
+        showAuthError(requestError.message);
+      }
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', () => {
+      clearInterval(window._messagePollTimer);
+      authSession = null;
+      currentUser = null;
+      remoteReady = false;
+      localStorage.removeItem(STORAGE_KEYS.session);
+      window.location.reload();
     });
 
     // Initialisation au chargement
-    window.addEventListener('load', () => {
+    window.addEventListener('load', async () => {
       loadState();
       applyTheme();
+      updateSyncStatus();
       setSettingsSubTab('stats');
       renderOrders();
-      initSignup();
+      renderHistory();
+      renderMessages();
+      document.getElementById('app').inert = true;
+      setActiveView('orders');
+      setAuthMode('login');
+      await initializeSession();
     });
   </script>
   <script>
