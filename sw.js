@@ -1,7 +1,8 @@
-const CACHE_NAME = 'cacao-express-v1';
+const CACHE_NAME = 'cacao-express-v2';
 const APP_SHELL = [
   './',
   './index.html',
+  './supabase-config.js',
   './site.webmanifest',
   './icon.svg',
   './icon-192.png',
@@ -59,6 +60,18 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
+    if (url.pathname.endsWith('/supabase-config.js')) {
+      try {
+        const response = await fetch(request);
+        if (response.ok) await cache.put(request, response.clone());
+        return response;
+      } catch (error) {
+        const cachedConfig = await cache.match(request);
+        if (cachedConfig) return cachedConfig;
+        throw error;
+      }
+    }
+
     const cachedResponse = await cache.match(request);
     if (cachedResponse) return cachedResponse;
 
