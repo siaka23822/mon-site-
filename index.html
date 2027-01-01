@@ -787,7 +787,9 @@
     async function refreshMessages() {
       if (!remoteReady) return;
       const rows = await databaseRequest('messages?select=*&order=created_at.asc&limit=200');
-      messages = rows.map(mapMessage);
+      const latest = rows.map(mapMessage);
+      if (JSON.stringify(latest) === JSON.stringify(messages)) return;
+      messages = latest;
       renderMessages();
     }
 
@@ -1086,16 +1088,62 @@
       container.innerHTML = messages.map(message => {
         const mine = currentUser && message.senderEmail === currentUser.email;
         return `
-          <article class="${mine ? 'ml-8 bg-primary text-white' : 'mr-8 bg-white dark:bg-slate-800'} rounded-2xl p-3 shadow-sm">
+          <article ${mine ? `data-message-id="${message.id}" style="touch-action: pan-y"` : ''} class="${mine ? 'ml-8 bg-primary text-white' : 'mr-8 bg-white dark:bg-slate-800'} rounded-2xl p-3 shadow-sm">
             <div class="flex items-center justify-between gap-2 text-xs ${mine ? 'opacity-80' : 'text-slate-500'}">
               <span class="font-extrabold">${escapeHtml(message.senderName)}</span>
               <time>${new Date(message.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</time>
             </div>
             <p class="mt-1 whitespace-pre-wrap break-words text-sm">${escapeHtml(message.body)}</p>
+            ${mine ? `<div class="mt-1 text-right"><button type="button" onclick="deleteMessage(${message.id})" class="px-2 py-1 text-xs font-bold underline opacity-80">Supprimer</button></div>` : ''}
           </article>
         `;
       }).join('');
       container.lastElementChild?.scrollIntoView({ block: 'nearest' });
+    }
+
+    async function deleteMessage(id) {
+      if (waitingForNetwork() || !confirm('Supprimer ce message pour toute l’équipe ?')) return;
+      try {
+        const removed = await databaseRequest(`messages?id=eq.${id}`, { method: 'DELETE', prefer: 'return=representation' });
+        if (!removed || !removed.length) throw new Error('la base de données ne l’autorise pas encore');
+        messages = messages.filter(message => message.id !== id);
+        renderMessages();
+        showToast('Message supprimé');
+      } catch (error) {
+        showToast(`Suppression impossible : ${error.message}`);
+      }
+    }
+
+    // Balayer un de ses messages vers la gauche pour le supprimer
+    function enableSwipeToDelete() {
+      const list = document.getElementById('messagesList');
+      let swipe = null;
+      const reset = () => {
+        if (swipe) { swipe.item.style.transform = ''; swipe.item.style.opacity = ''; }
+        swipe = null;
+      };
+      list.addEventListener('touchstart', event => {
+        const item = event.target.closest('[data-message-id]');
+        if (!item || event.target.closest('button')) return;
+        swipe = { item, x: event.touches[0].clientX, y: event.touches[0].clientY, dx: 0 };
+      }, { passive: true });
+      list.addEventListener('touchmove', event => {
+        if (!swipe) return;
+        const dx = event.touches[0].clientX - swipe.x;
+        const dy = event.touches[0].clientY - swipe.y;
+        if (Math.abs(dy) > Math.abs(dx)) { swipe.dx = 0; swipe.item.style.transform = ''; return; }
+        swipe.dx = Math.max(-120, Math.min(0, dx));
+        swipe.item.style.transform = `translateX(${swipe.dx}px)`;
+        swipe.item.style.opacity = swipe.dx < -80 ? '0.5' : '';
+      }, { passive: true });
+      list.addEventListener('touchend', () => {
+        if (!swipe) return;
+        const id = Number(swipe.item.dataset.messageId);
+        const confirmed = swipe.dx < -80;
+        reset();
+        if (confirmed) deleteMessage(id);
+      });
+      list.addEventListener('touchcancel', reset);
     }
 
     function setActiveView(view) {
@@ -1883,6 +1931,7 @@
       document.getElementById('app').inert = true;
       setActiveView('orders');
       setAuthMode('login');
+      enableSwipeToDelete();
       await initializeSession();
     });
   </script>
