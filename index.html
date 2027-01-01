@@ -142,6 +142,15 @@
     </form>
   </div>
 
+  <script>
+    // Déjà connecté sur ce téléphone : ne pas réafficher l'écran de connexion
+    try {
+      if (localStorage.getItem('cacao_express_auth_session_v1')) {
+        document.getElementById('signupScreen').classList.add('hidden');
+      }
+    } catch (e) {}
+  </script>
+
   <!-- Conteneur mobile-first centré sur grand écran -->
   <div id="app" class="w-full max-w-md bg-white dark:bg-slate-900 min-h-screen shadow-xl relative flex flex-col">
 
@@ -166,6 +175,12 @@
           </div>
         </div>
 
+        <div class="flex items-center gap-2">
+        <button type="button" data-view="history" aria-label="Historique" title="Historique"
+          class="nav-view w-12 h-12 rounded-full bg-black/15 hover:bg-black/25 active:scale-95 transition flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 109-9 9 9 0 00-6.4 2.6L3 8m0-5v5h5m4-1v5l3 2"></path></svg>
+        </button>
+
         <!-- Bouton Paramètres & Stats -->
         <button id="btnOpenSettings" aria-label="Paramètres et Statistiques"
           class="w-12 h-12 rounded-full bg-black/15 hover:bg-black/25 active:scale-95 transition flex items-center justify-center">
@@ -176,10 +191,11 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
           </svg>
         </button>
+        </div>
       </div>
 
       <!-- DEUX GROS ONGLETS : LIVRAISON & EXPÉDITION -->
-      <div id="mainTabs" class="grid grid-cols-4 px-1">
+      <div id="mainTabs" class="grid grid-cols-2 px-2">
         <button id="tabLivraison" data-tab="livraison"
           class="py-3 text-xs font-extrabold uppercase flex flex-col items-center justify-center gap-1 border-b-4 transition-all">
           <span>Livraison</span>
@@ -189,12 +205,6 @@
           class="py-3 text-xs font-extrabold uppercase flex flex-col items-center justify-center gap-1 border-b-4 border-transparent opacity-75 transition-all">
           <span>Expédition</span>
           <span id="badgeExpedition" class="px-2 py-0.5 text-xs rounded-full bg-black/20 font-bold">0</span>
-        </button>
-        <button type="button" data-view="messages" class="nav-view py-3 text-xs font-extrabold uppercase flex flex-col items-center justify-center gap-1 border-b-4 border-transparent opacity-75 transition-all">
-          <span aria-hidden="true">💬</span><span>Messages</span>
-        </button>
-        <button type="button" data-view="history" class="nav-view py-3 text-xs font-extrabold uppercase flex flex-col items-center justify-center gap-1 border-b-4 border-transparent opacity-75 transition-all">
-          <span aria-hidden="true">🕘</span><span>Historique</span>
         </button>
       </div>
     </header>
@@ -212,7 +222,7 @@
     </div>
 
     <!-- LISTE DES COMMANDES -->
-    <main id="ordersList" class="flex-1 px-3 pt-3 pb-28 space-y-3 overflow-y-auto">
+    <main id="ordersList" class="flex-1 px-3 pt-3 pb-48 space-y-3 overflow-y-auto">
       <!-- Généré dynamiquement par JS -->
     </main>
 
@@ -231,6 +241,9 @@
       <div id="historyList" class="space-y-3"></div>
     </main>
 
+    <button type="button" data-view="messages" aria-label="Messagerie" title="Messagerie" class="nav-view fixed bottom-[6.5rem] right-6 sm:right-auto sm:ml-[23.25rem] z-40 flex h-14 w-14 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-primary shadow-xl transition active:scale-90 dark:border-slate-700 dark:bg-slate-800">
+      <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 01-.9-3.8A8.5 8.5 0 018.7 3.9a8.4 8.4 0 013.8-.9h.5a8.5 8.5 0 018 8z"></path></svg>
+    </button>
     <button type="button" id="btnAddOrder" aria-label="Ajouter une commande" class="bg-primary fixed bottom-6 right-5 sm:right-auto sm:ml-[23rem] z-40 flex h-16 w-16 items-center justify-center rounded-full border-4 border-white shadow-2xl transition active:scale-90 dark:border-slate-900">
       <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
     </button>
@@ -609,7 +622,9 @@
       try { data = body ? JSON.parse(body) : null; } catch (e) { data = body; }
       if (!response.ok) {
         const detail = data && (data.msg || data.message || data.error_description || data.error);
-        throw new Error(detail || `Erreur serveur (${response.status})`);
+        const error = new Error(detail || `Erreur serveur (${response.status})`);
+        error.status = response.status;
+        throw error;
       }
       return data;
     }
@@ -635,25 +650,42 @@
       localStorage.setItem(STORAGE_KEYS.session, JSON.stringify(authSession));
     }
 
-    async function getSession() {
-      if (!authSession) {
-        try {
-          authSession = JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || 'null');
-        } catch (error) {
-          localStorage.removeItem(STORAGE_KEYS.session);
-        }
-      }
-      if (!authSession) return null;
-      if (Number(authSession.expires_at) > Math.floor(Date.now() / 1000) + 60) return authSession;
+    // Seul un refus du serveur déconnecte, jamais une coupure de réseau
+    function isAuthRefusal(error) {
+      return [400, 401, 403].includes(error.status);
+    }
+
+    function clearSession() {
+      authSession = null;
+      localStorage.removeItem(STORAGE_KEYS.session);
+    }
+
+    function readStoredSession() {
       try {
-        const refreshed = await authRequest('token?grant_type=refresh_token', { refresh_token: authSession.refresh_token });
-        storeSession(refreshed);
-        return authSession;
+        return JSON.parse(localStorage.getItem(STORAGE_KEYS.session) || 'null');
       } catch (error) {
-        authSession = null;
         localStorage.removeItem(STORAGE_KEYS.session);
         return null;
       }
+    }
+
+    let refreshPromise = null; // un seul renouvellement à la fois
+
+    async function getSession() {
+      authSession = readStoredSession() || authSession;
+      if (!authSession) return null;
+      if (Number(authSession.expires_at) > Math.floor(Date.now() / 1000) + 60) return authSession;
+      if (!refreshPromise) {
+        refreshPromise = authRequest('token?grant_type=refresh_token', { refresh_token: authSession.refresh_token })
+          .then(refreshed => { storeSession(refreshed); return authSession; })
+          .catch(error => {
+            if (!isAuthRefusal(error)) throw error;
+            clearSession();
+            return null;
+          })
+          .finally(() => { refreshPromise = null; });
+      }
+      return refreshPromise;
     }
 
     async function authUser() {
@@ -667,7 +699,11 @@
 
     async function databaseRequest(path, { method = 'GET', body, prefer } = {}) {
       const session = await getSession();
-      if (!session) throw new Error('Votre session a expiré. Reconnectez-vous.');
+      if (!session) {
+        const error = new Error('Votre session a expiré. Reconnectez-vous.');
+        error.status = 401;
+        throw error;
+      }
       const headers = {
         apikey: SUPABASE_CONFIG.anonKey,
         Authorization: `Bearer ${session.access_token}`,
@@ -715,7 +751,11 @@
       currentUser = user;
       const email = String(user.email || '').toLowerCase();
       const members = await databaseRequest(`team_members?select=email&email=eq.${encodeURIComponent(email)}`);
-      if (!members.length) throw new Error('Ce compte n’est pas encore autorisé par l’administrateur.');
+      if (!members.length) {
+        const error = new Error('Ce compte n’est pas encore autorisé par l’administrateur.');
+        error.status = 403;
+        throw error;
+      }
       const [sharedOrders, sharedMessages] = await Promise.all([
         databaseRequest('orders?select=*&order=created_at.desc'),
         databaseRequest('messages?select=*&order=created_at.asc&limit=200'),
@@ -1064,13 +1104,12 @@
       document.getElementById('messagesView').classList.toggle('hidden', view !== 'messages');
       document.getElementById('historyView').classList.toggle('hidden', view !== 'history');
       document.getElementById('btnAddOrder').classList.toggle('hidden', view !== 'orders');
+      document.querySelector('.nav-view[data-view="messages"]').classList.toggle('hidden', view !== 'orders');
       renderTabs();
       renderReminder();
       document.querySelectorAll('.nav-view').forEach(button => {
         const selected = button.dataset.view === view;
-        button.classList.toggle('border-current', selected);
-        button.classList.toggle('border-transparent', !selected);
-        button.classList.toggle('opacity-75', !selected);
+        button.classList.toggle('ring-2', selected);
         button.setAttribute('aria-current', selected ? 'page' : 'false');
       });
       if (view === 'history') renderHistory();
@@ -1082,7 +1121,7 @@
 
     async function advanceOrderStatus(id) {
       const order = orders.find(o => o.id === id);
-      if (!order) return;
+      if (!order || waitingForNetwork()) return;
 
       const nextStatus = order.status === 'pending' ? 'in_progress' : 'done';
       const completedAt = nextStatus === 'done' ? new Date().toISOString() : order.completedAt;
@@ -1447,7 +1486,7 @@
 
     function deleteOrder(id) {
       const order = orders.find(o => o.id === id);
-      if (!order) return;
+      if (!order || waitingForNetwork()) return;
       if (!confirm(`Retirer la commande #${id} de ${order.name} ? Les commandes terminées resteront dans l’historique.`)) return;
       const archive = order.status === 'done';
       const request = remoteReady
@@ -1519,6 +1558,7 @@
 
     document.getElementById('orderForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (waitingForNetwork()) return;
       const data = {
         type: document.getElementById('formType').value,
         name: document.getElementById('formName').value.trim(),
@@ -1589,7 +1629,7 @@
     });
 
     document.querySelectorAll('.nav-view').forEach(button => {
-      button.addEventListener('click', () => setActiveView(button.dataset.view));
+      button.addEventListener('click', () => setActiveView(activeView === button.dataset.view ? 'orders' : button.dataset.view));
     });
 
     document.getElementById('messageForm').addEventListener('submit', async event => {
@@ -1722,22 +1762,54 @@
       renderHistory();
     }
 
+    function showLoginScreen(message) {
+      document.getElementById('signupScreen').classList.remove('hidden');
+      document.getElementById('app').inert = true;
+      if (message) showAuthError(message);
+    }
+
     async function initializeSession() {
-      if (!backendConfigured()) {
-        document.getElementById('backendSetupNotice').classList.remove('hidden');
+      const stored = readStoredSession();
+      if (!backendConfigured() || !stored) {
+        if (!backendConfigured()) document.getElementById('backendSetupNotice').classList.remove('hidden');
+        showLoginScreen();
         return;
       }
-      const session = await getSession();
-      if (!session) return;
+      // Ouvrir tout de suite l'application, puis vérifier en arrière-plan
+      authSession = stored;
+      if (stored.user) await enterApp(stored.user);
+      await connect();
+    }
+
+    async function connect() {
+      clearTimeout(window._reconnectTimer);
       try {
         const user = await authUser();
+        if (!user) {
+          showLoginScreen('Votre session a expiré. Reconnectez-vous.');
+          return;
+        }
         await verifyMembershipAndLoad(user);
         await enterApp(user);
       } catch (error) {
-        authSession = null;
-        localStorage.removeItem(STORAGE_KEYS.session);
-        showAuthError(error.message);
+        if (isAuthRefusal(error)) {
+          clearSession();
+          remoteReady = false;
+          showLoginScreen(error.message);
+          return;
+        }
+        // Pas de réseau : on reste connecté et on réessaie
+        if (currentUser) showToast('Pas de connexion. Nouvel essai bientôt.');
+        else showLoginScreen('Connexion impossible. Vérifiez internet, nouvel essai bientôt.');
+        window._reconnectTimer = setTimeout(connect, 10000);
       }
+    }
+
+    // Empêche des changements qui seraient perdus à la reconnexion
+    function waitingForNetwork() {
+      if (!currentUser || remoteReady) return false;
+      showToast('Connexion en cours : réessayez dans un instant.');
+      return true;
     }
 
     document.getElementById('btnToggleAuthMode').addEventListener('click', () => {
@@ -1791,6 +1863,7 @@
 
     document.getElementById('btnLogout').addEventListener('click', () => {
       clearInterval(window._messagePollTimer);
+      clearTimeout(window._reconnectTimer);
       authSession = null;
       currentUser = null;
       remoteReady = false;
