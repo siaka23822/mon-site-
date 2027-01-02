@@ -242,6 +242,7 @@
 
     <button type="button" data-view="messages" aria-label="Messagerie" title="Messagerie" class="nav-view fixed bottom-[6.5rem] right-6 sm:right-auto sm:ml-[23.25rem] z-40 flex h-14 w-14 items-center justify-center rounded-full border-2 border-slate-200 bg-white text-primary shadow-xl transition active:scale-90 dark:border-slate-700 dark:bg-slate-800">
       <svg class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 11.5a8.4 8.4 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.4 8.4 0 01-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 01-.9-3.8A8.5 8.5 0 018.7 3.9a8.4 8.4 0 013.8-.9h.5a8.5 8.5 0 018 8z"></path></svg>
+      <span id="unreadBadge" class="hidden absolute -top-1 -right-1 min-w-[1.25rem] h-5 px-1 rounded-full bg-red-600 text-white text-xs font-extrabold flex items-center justify-center"></span>
     </button>
     <button type="button" id="btnAddOrder" aria-label="Ajouter une commande" class="bg-primary fixed bottom-6 right-5 sm:right-auto sm:ml-[23rem] z-40 flex h-16 w-16 items-center justify-center rounded-full border-4 border-white shadow-2xl transition active:scale-90 dark:border-slate-900">
       <svg class="h-8 w-8" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
@@ -442,6 +443,7 @@
                 <p id="syncStatusText" class="text-xs text-emerald-800/80 dark:text-emerald-300/80">Les commandes partagées nécessitent une connexion.</p>
               </div>
             </div>
+            <button type="button" id="btnNotifications" class="bg-primary w-full rounded-xl py-3 text-sm font-extrabold">Activer les notifications</button>
             <button type="button" id="btnLogout" class="w-full rounded-xl border border-slate-300 py-3 text-sm font-bold dark:border-slate-700">Se déconnecter</button>
           </div>
         </div>
@@ -714,6 +716,7 @@
       ]);
       orders = sharedOrders.map(mapOrder);
       messages = sharedMessages.map(mapMessage);
+      lastNotifiedId = Math.max(0, ...messages.map(m => m.id));
       nextId = Math.max(0, ...orders.map(order => order.id)) + 1;
       remoteReady = true;
       saveState();
@@ -736,6 +739,67 @@
       }
     }
 
+    // ----- Notifications des nouveaux messages -----
+    const LAST_SEEN_KEY = 'cacao_express_last_seen_message';
+    let lastNotifiedId = null;
+
+    function isFromOther(message) {
+      return currentUser && String(message.senderEmail).toLowerCase() !== String(currentUser.email).toLowerCase();
+    }
+
+    function updateUnread() {
+      const maxId = Math.max(0, ...messages.map(m => m.id));
+      if (activeView === 'messages' && document.visibilityState === 'visible') {
+        localStorage.setItem(LAST_SEEN_KEY, String(maxId));
+      }
+      const seen = Number(localStorage.getItem(LAST_SEEN_KEY) || 0);
+      const count = messages.filter(m => m.id > seen && isFromOther(m)).length;
+      const badge = document.getElementById('unreadBadge');
+      badge.textContent = count > 9 ? '9+' : count;
+      badge.classList.toggle('hidden', count === 0);
+    }
+
+    async function notifyNewMessages() {
+      const maxId = Math.max(0, ...messages.map(m => m.id));
+      const fresh = lastNotifiedId === null ? [] : messages.filter(m => m.id > lastNotifiedId && isFromOther(m));
+      lastNotifiedId = Math.max(lastNotifiedId || 0, maxId);
+      if (!fresh.length) return;
+
+      const last = fresh[fresh.length - 1];
+      const visible = document.visibilityState === 'visible';
+      if (visible && activeView === 'messages') return;
+      if (visible) showToast(`Nouveau message de ${last.senderName}`);
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+      const title = fresh.length > 1 ? `${fresh.length} nouveaux messages` : `Message de ${last.senderName}`;
+      const options = { body: last.body.slice(0, 120), tag: 'cacao-messages', renotify: true, icon: './apple-touch-icon.png' };
+      try {
+        const registration = await navigator.serviceWorker?.getRegistration();
+        if (registration) await registration.showNotification(title, options);
+        else new Notification(title, options);
+      } catch (error) {
+        console.error('Notification impossible :', error);
+      }
+    }
+
+    function updateNotificationButton() {
+      const button = document.getElementById('btnNotifications');
+      const state = 'Notification' in window ? Notification.permission : 'unsupported';
+      button.textContent = {
+        granted: 'Notifications activées ✓',
+        denied: 'Notifications bloquées dans les réglages du téléphone',
+        unsupported: 'Notifications : ajoutez l’app à l’écran d’accueil',
+      }[state] || 'Activer les notifications';
+    }
+
+    async function enableNotifications() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+      updateNotificationButton();
+      if ('Notification' in window && Notification.permission === 'granted') showToast('Notifications activées');
+    }
+
     async function refreshMessages() {
       if (!remoteReady) return;
       const rows = await databaseRequest('messages?select=*&order=created_at.asc&limit=200');
@@ -743,6 +807,7 @@
       if (JSON.stringify(latest) === JSON.stringify(messages)) return;
       messages = latest;
       renderMessages();
+      await notifyNewMessages();
     }
 
     async function refreshSharedOrders() {
@@ -758,11 +823,9 @@
     function startMessagePolling() {
       clearInterval(window._messagePollTimer);
       window._messagePollTimer = setInterval(() => {
-        if (document.visibilityState === 'visible') {
-          Promise.all([refreshMessages(), refreshSharedOrders()]).catch(error => {
-            console.error('Échec de synchronisation des données :', error);
-          });
-        }
+        const tasks = [refreshMessages()];
+        if (document.visibilityState === 'visible') tasks.push(refreshSharedOrders());
+        Promise.all(tasks).catch(error => console.error('Échec de synchronisation des données :', error));
       }, 5000);
     }
 
@@ -1008,6 +1071,7 @@
     }
 
     function renderMessages() {
+      updateUnread();
       const container = document.getElementById('messagesList');
       const notice = document.getElementById('messagesSetupNotice');
       const form = document.getElementById('messageForm');
@@ -1052,769 +1116,4 @@
 
     function enableSwipeToDelete() {
       const list = document.getElementById('messagesList');
-      let swipe = null;
-      const reset = () => {
-        if (swipe) { swipe.item.style.transform = ''; swipe.item.style.opacity = ''; }
-        swipe = null;
-      };
-      list.addEventListener('touchstart', event => {
-        const item = event.target.closest('[data-message-id]');
-        if (!item || event.target.closest('button')) return;
-        swipe = { item, x: event.touches[0].clientX, y: event.touches[0].clientY, dx: 0 };
-      }, { passive: true });
-      list.addEventListener('touchmove', event => {
-        if (!swipe) return;
-        const dx = event.touches[0].clientX - swipe.x;
-        const dy = event.touches[0].clientY - swipe.y;
-        if (Math.abs(dy) > Math.abs(dx)) { swipe.dx = 0; swipe.item.style.transform = ''; return; }
-        swipe.dx = Math.max(-120, Math.min(0, dx));
-        swipe.item.style.transform = `translateX(${swipe.dx}px)`;
-        swipe.item.style.opacity = swipe.dx < -80 ? '0.5' : '';
-      }, { passive: true });
-      list.addEventListener('touchend', () => {
-        if (!swipe) return;
-        const id = Number(swipe.item.dataset.messageId);
-        const confirmed = swipe.dx < -80;
-        reset();
-        if (confirmed) deleteMessage(id);
-      });
-      list.addEventListener('touchcancel', reset);
-    }
-
-    function setActiveView(view) {
-      activeView = view;
-      document.getElementById('ordersList').classList.toggle('hidden', view !== 'orders');
-      document.getElementById('messagesView').classList.toggle('hidden', view !== 'messages');
-      document.getElementById('historyView').classList.toggle('hidden', view !== 'history');
-      document.getElementById('btnAddOrder').classList.toggle('hidden', view !== 'orders');
-      document.querySelector('.nav-view[data-view="messages"]').classList.toggle('hidden', view !== 'orders');
-      renderTabs();
-      renderReminder();
-      document.querySelectorAll('.nav-view').forEach(button => {
-        const selected = button.dataset.view === view;
-        button.classList.toggle('ring-2', selected);
-        button.setAttribute('aria-current', selected ? 'page' : 'false');
-      });
-      if (view === 'history') renderHistory();
-      if (view === 'messages') {
-        renderMessages();
-        if (remoteReady) refreshMessages().catch(error => showToast(`Messagerie indisponible : ${error.message}`));
-      }
-    }
-
-    async function advanceOrderStatus(id) {
-      const order = orders.find(o => o.id === id);
-      if (!order || waitingForNetwork()) return;
-
-      const nextStatus = order.status === 'pending' ? 'in_progress' : 'done';
-      const completedAt = nextStatus === 'done' ? new Date().toISOString() : order.completedAt;
-      try {
-        if (remoteReady) {
-          await databaseRequest(`orders?id=eq.${id}`, {
-            method: 'PATCH',
-            body: { status: nextStatus, completed_at: completedAt },
-            prefer: 'return=minimal',
-          });
-        }
-      } catch (error) {
-        showToast(`Mise à jour impossible : ${error.message}`);
-        return;
-      }
-
-      order.status = nextStatus;
-      order.completedAt = completedAt;
-      if (nextStatus === 'in_progress') {
-        showToast(`Commande #${id} en cours !`);
-      } else {
-        orderAnimation = { id, type: 'completed' };
-        showToast(`Commande #${id} terminée 🎉`);
-      }
-
-      saveState();
-      renderOrders();
-      renderHistory();
-    }
-
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function parseWhatsappMessage(text) {
-      if (!text || !text.trim()) return;
-      let sender = '';
-      text = text.replace(/^(?:\[[^\]\n]*\d[^\]\n]*\]|\d{1,2}\/\d{1,2}\/\d{2,4},?\s+(?:à\s+)?\d{1,2}[:h]\d{2}\s*-)\s*([^:\n]{1,40}):[ \t]*/gm, (all, who) => {
-        sender = who.trim();
-        return '';
-      }).replace(/[*_~]/g, '');
-
-      if (editingId === null) {
-        ['formName', 'formPhone', 'formLocation', 'formProducts', 'formPrice'].forEach(id => {
-          document.getElementById(id).value = '';
-        });
-        document.getElementById('formQty').value = 1;
-        highlightPriceButton('');
-      }
-
-      if (fillFromStandardMessage(text)) {
-        showMissingFields();
-        return;
-      }
-
-      const phoneMatch = text.match(/(?:(?:\+225|00225)\s*)?(0[157](?:[\s.-]?\d{2}){4})/);
-      if (phoneMatch) {
-        document.getElementById('formPhone').value = phoneMatch[1].replace(/[\s.-]/g, '');
-      }
-
-      const amount = '(\\d{1,3}(?:[ \\u00a0\\u202f.,]\\d{3})+|\\d{4,6})(?!\\d)';
-      const priceMatch = text.match(new RegExp(amount + '\\s*(?:f\\s*cfa|fcfa|cfa|francs?|frs|f(?![a-zà-ÿ]))', 'i'))
-        || text.match(new RegExp('(?:total|prix|montant|somme)\\s*[:=\\-]?\\s*(?:de\\s+|est\\s+)?' + amount, 'i'))
-        || text.match(new RegExp('^\\s*' + amount + '\\s*$', 'm'));
-      if (priceMatch) {
-        const cleanPrice = priceMatch[1].replace(/\D/g, '');
-        document.getElementById('formPrice').value = cleanPrice;
-        highlightPriceButton(cleanPrice);
-      }
-
-      const numbers = { un: 1, une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10 };
-      const qtyMatch = text.match(/(?:quantit[eé]|qt[eé])\s*[:=\-]?\s*(\d{1,3})/i)
-        || text.match(/(?<![\d])(\d{1,3}|\b(?:un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix))\s*(?:paquets?|paq|sachets?|pots?|bo[iî]tes?|kg|unit[eé]s?|pi[eè]ces?|x(?![a-z]))/i)
-        || text.match(/(?:^|\s)x\s*(\d{1,3})(?!\d)/i);
-      if (qtyMatch) {
-        document.getElementById('formQty').value = numbers[qtyMatch[1].toLowerCase()] || qtyMatch[1];
-      }
-
-      const keywords = ['beurre de cacao', 'poudre de cacao', 'chocolat noir', 'cannelle', 'chocolat', 'cacao'];
-      let remaining = text.toLowerCase();
-      const found = [];
-      keywords.forEach(k => {
-        if (remaining.includes(k)) {
-          found.push(k.charAt(0).toUpperCase() + k.slice(1));
-          remaining = remaining.split(k).join(' ');
-        }
-      });
-      if (found.length > 0) {
-        document.getElementById('formProducts').value = found.join(', ');
-      } else {
-        const product = text.match(/(?:produits?|articles?)\s*[:\-]\s*([^\n]+)/i);
-        if (product) document.getElementById('formProducts').value = product[1].trim();
-      }
-
-      const urlMatch = text.match(/(https?:\/\/[^\s]+)/i);
-      const address = urlMatch ? urlMatch[1] : extractAddress(text);
-      if (address) document.getElementById('formLocation').value = address;
-
-      const name = extractName(text, sender);
-      if (name) document.getElementById('formName').value = name;
-
-      if (/(?:exp[eé]di(?:e|é|er|tion)|envoi(?:er)?\s+(?:à|vers)|gare|utb|bouak[eé]|yamoussoukro|korhogo|san-p[eé]dro|daloa)/i.test(text)) {
-        setFormType('expedition');
-      } else if (/(?:livraison|livrer|livr[eé]e?\s+(?:à|au|chez)|domicile)/i.test(text) || editingId === null) {
-        setFormType('livraison');
-      }
-
-      showMissingFields();
-    }
-
-    function showMissingFields() {
-      const missing = [['formName', 'nom'], ['formPhone', 'téléphone'], ['formLocation', 'lieu'], ['formProducts', 'produits'], ['formPrice', 'prix']]
-        .filter(([id]) => !document.getElementById(id).value)
-        .map(([, label]) => label);
-      showToast(missing.length ? `À compléter : ${missing.join(', ')}` : 'Champs remplis ! Vérifie avant d’enregistrer.');
-    }
-
-    function fillFromStandardMessage(text) {
-      const lines = text.split('\n').map(l => l.trim()).filter(Boolean)
-        .filter(l => !/^(bonjour|bonsoir|salut)[\s!.,]*$/i.test(l));
-      const country = lines.findIndex(l => /^c[oô]te\s*d\s*['’]?\s*ivoire[\s.,]*$/i.test(l));
-      if (country < 3) return false;
-
-      const set = (id, value) => { if (value) document.getElementById(id).value = value; };
-      const phoneRegex = /(?:(?:\+|00)?225[\s.-]*)?(0[157](?:[\s.-]?\d{2}){4})(?!\d)/;
-      const priceRegex = /^(?:(?:prix|total|montant)\s*[:=]?\s*)?(\d{1,3}(?:[\s.,]\d{3})+|\d{4,6})\s*(?:f\s*cfa|fcfa|cfa|francs?|frs|f)?[\s.]*$/i;
-
-      const city = lines[country - 1].replace(/[,.]+$/, '');
-      const inAbidjan = /^abidjan$/i.test(city);
-      const address = lines.slice(1, country - 1).join(', ').replace(/[,.]+$/, '');
-      const rest = lines.slice(country + 1);
-      const phone = text.match(phoneRegex);
-      const priceLine = rest.find(l => priceRegex.test(l));
-      const price = priceLine ? priceLine.match(priceRegex)[1].replace(/\D/g, '') : '';
-      const products = rest.filter(l => l !== priceLine && !phoneRegex.test(l)).join(', ');
-      const qty = products.match(/(\d{1,3})\s*(?:paquets?|sachets?|pots?|bo[iî]tes?|x(?![a-z]))/i)
-        || products.match(/(?:^|\s)x\s*(\d{1,3})(?!\d)/i);
-
-      set('formName', lines[0].replace(/^nom\s*[:\-]\s*/i, ''));
-      set('formLocation', inAbidjan ? address : `${address}, ${city}`);
-      set('formProducts', products);
-      set('formPrice', price);
-      set('formQty', qty && qty[1]);
-      set('formPhone', phone && phone[1].replace(/\D/g, ''));
-      highlightPriceButton(price);
-      setFormType(inAbidjan ? 'livraison' : 'expedition');
-      return true;
-    }
-
-    function extractName(text, sender) {
-      const notName = /^(bonjour|bonsoir|salut|bjr|bsr|slt|hello|coucou|merci|svp|stp|oui|non|ok|d'accord|monsieur|madame|mademoiselle|mme|mlle|mr|je|j'ai|j'habite|moi|nous|voici|voilà|c'est|nom|prénom|prénoms|client|cliente|tel|tél|téléphone|numéro|contact|lieu|adresse|quartier|commune|produit|produits|quantité|total|prix|montant|somme|commande|livraison|livrer|expédition|expédier|envoi|envoyer|paquet|paquets|sachet|sachets|cacao|cannelle|chocolat|poudre|beurre|noir|rue|avenue|boulevard|carrefour|gare|cité|pharmacie|école|église|mosquée|marché|zone|abidjan|marcory|cocody|angré|riviera|treichville|plateau|yopougon|koumassi|abobo|adjamé|bingerville|port-bouët|anoumabo|attécoubé|songon|anyama|bassam|bouaké|yamoussoukro|korhogo|san-pédro|daloa|utb|fcfa|cfa)$/i;
-      const clean = value => {
-        const words = value.replace(/^\s*(?:m\.|mr|mme|mlle|monsieur|madame)\s+/i, '').trim().split(/\s+/);
-        const result = [];
-        for (const word of words) {
-          if (!/^[A-Za-zÀ-ÿ'’\-]{2,}$/.test(word) || notName.test(word.replace('’', "'"))) break;
-          result.push(word);
-        }
-        return result.slice(0, 4).join(' ');
-      };
-
-      const patterns = [
-        /(?:^|[\n,;.])\s*(?:nom(?:\s*(?:et|&)\s*pr[eé]noms?)?(?:\s+du\s+client)?|client(?:e)?|destinataire|pr[eé]noms?)\s*[:=\-]\s*([^\n,;\d]+)/i,
-        /(?:je suis|je m['’]appelle|moi c['’]est|mon nom est|au nom de)[ \t]+([^\n,;.\d]+)/i,
-      ];
-      for (const pattern of patterns) {
-        const match = text.match(pattern);
-        const name = match && clean(match[1]);
-        if (name) return name;
-      }
-
-      const candidates = text
-        .split(/[\n,;:!?|\/()+]|\.(?=\s|$)|\s[-–]\s|\d[\d\s.\-]*/)
-        .map(part => part.trim().replace(/^(?:(?:bonjour|bonsoir|salut)\s+)/i, ''))
-        .filter(part => {
-          const words = part.replace(/^(?:m\.|mr|mme|mlle|monsieur|madame)\s+/i, '').split(/\s+/);
-          return words.length <= 4 && words.every(w => /^[A-ZÀ-Þ][A-Za-zÀ-ÿ'’\-]+$/.test(w) && !notName.test(w));
-        });
-      const best = candidates.find(c => c.includes(' ')) || candidates[0];
-      if (best) return clean(best);
-
-      return sender && !/\d/.test(sender) ? sender : '';
-    }
-
-    function extractAddress(text) {
-      const quartiers = /marcory|zone 4|cocody|angré|riviera|treichville|plateau|yopougon|koumassi|abobo|adjamé|bingerville|port-bouët|anoumabo|attécoubé|songon|anyama|bassam|bouaké|yamoussoukro|korhogo|san-pédro|daloa/i;
-      const details = /(^|\s)(rue|avenue|boulevard|bd|carrefour|tranche|cité|immeuble|villa|porte|près|pres|face|derrière|devant|non loin|côté|pharmacie|école|église|mosquée|marché|station|gare|terminus|lot|îlot)(?=\s|$)|\d+\s*(e|è|ème|eme)\s+tranche/i;
-      const stop = /fcfa|f\s*cfa|total|je veux|je voudrais|je souhaite|paquet|sachet|cacao|cannelle|chocolat|merci|(\d[\s.-]?){10}/i;
-
-      const labelled = text.match(/(?:adresse|lieu|quartier)\s*[:\-]\s*([^\n]+)/i);
-      if (labelled) return trimAddress(labelled[1]);
-
-      const parts = text.replace(/(?:(?:\+|00)225[\s.-]*)?0[157](?:[\s.-]?\d{2}){4}/g, '\n').split(/[\n,;!?]+|\.(?=\s|$)/).map(p => p.trim()).filter(Boolean);
-      let start = parts.findIndex(p => quartiers.test(p));
-      if (start === -1) start = parts.findIndex(p => details.test(p) && !stop.test(p));
-      if (start === -1) return '';
-
-      const result = [parts[start]];
-      for (let i = start + 1; i < parts.length; i++) {
-        const p = parts[i];
-        if (stop.test(p) || !(quartiers.test(p) || details.test(p))) break;
-        result.push(p);
-      }
-      return trimAddress(result.join(', ').replace(/^.*?(?:j'habite|je suis|je reste|livraison|livrer)\s+(?:à|a|au|aux)\s+/i, '').trim());
-    }
-
-    function trimAddress(value) {
-      return value
-        .replace(/\s*(?<!\d)(?:\d{1,3}|deux|trois|quatre|cinq)\s*(?:paquets?|sachets?|pots?|bo[iî]tes?)[\s\S]*$/i, '')
-        .replace(/\b(?:produits?|articles?|commande|je veux|je voudrais|je souhaite|total|prix|montant|pour|quantit[eé])\b[\s\S]*$/i, '')
-        .replace(/(?:,|;|\s)\s*(?:\+?225\s*)?(?:0[157](?:[\s.-]?\d{2}){4})[\s\S]*$/i, '')
-        .replace(/[,. ;]+$/, '')
-        .trim();
-    }
-
-    function setFormType(type) {
-      document.getElementById('formType').value = type;
-      document.querySelectorAll('.type-btn').forEach(btn => {
-        if (btn.dataset.type === type) {
-          btn.classList.add('bg-primary', 'border-primary');
-          btn.classList.remove('border-slate-200', 'dark:border-slate-700');
-        } else {
-          btn.classList.remove('bg-primary', 'border-primary');
-          btn.classList.add('border-slate-200', 'dark:border-slate-700');
-        }
-      });
-    }
-
-    function highlightPriceButton(val) {
-      document.querySelectorAll('.price-btn').forEach(btn => {
-        if (String(btn.dataset.price) === String(val)) {
-          btn.classList.add('bg-primary', 'border-primary');
-          btn.classList.remove('border-slate-200', 'dark:border-slate-700');
-        } else {
-          btn.classList.remove('bg-primary', 'border-primary');
-          btn.classList.add('border-slate-200', 'dark:border-slate-700');
-        }
-      });
-    }
-
-    function renderStats() {
-      const now = new Date();
-      const completed = orders.filter(o => o.status === 'done');
-
-      const filtered = completed.filter(o => {
-        const d = new Date(o.completedAt || o.createdAt);
-        const diffDays = (now - d) / (1000 * 60 * 60 * 24);
-        if (activeStatsPeriod === 'day') return d.toDateString() === now.toDateString();
-        if (activeStatsPeriod === 'week') return diffDays <= 7;
-        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-      });
-
-      const totalRevenue = filtered.reduce((sum, o) => sum + Number(o.price || 0), 0);
-      const totalPackages = filtered.reduce((sum, o) => sum + Number(o.quantity || 0), 0);
-
-      document.getElementById('statCount').textContent = filtered.length;
-      document.getElementById('statPackages').textContent = totalPackages;
-      document.getElementById('statRevenue').textContent = formatCFA(totalRevenue);
-
-      document.querySelectorAll('.period-btn').forEach(btn => {
-        if (btn.dataset.period === activeStatsPeriod) btn.classList.add('bg-primary', 'shadow-sm');
-        else btn.classList.remove('bg-primary', 'shadow-sm');
-      });
-
-      const histContainer = document.getElementById('statsHistory');
-      if (filtered.length === 0) {
-        histContainer.innerHTML = `<p class="text-sm text-slate-500 text-center py-4">Aucune commande terminée sur cette période.</p>`;
-      } else {
-        histContainer.innerHTML = filtered.map(o => `
-          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
-            <div>
-              <p class="font-bold text-sm">#${o.id} • ${escapeHtml(o.name)}</p>
-              <p class="text-xs text-slate-500">${o.type === 'livraison' ? 'Livraison' : 'Expédition'} • ${o.quantity} paq.</p>
-            </div>
-            <span class="font-extrabold text-sm">${formatCFA(o.price)}</span>
-          </div>
-        `).join('');
-      }
-    }
-
-    document.getElementById('tabLivraison').addEventListener('click', () => {
-      activeTab = 'livraison';
-      setActiveView('orders');
-      renderOrders();
-    });
-
-    document.getElementById('tabExpedition').addEventListener('click', () => {
-      activeTab = 'expedition';
-      setActiveView('orders');
-      renderOrders();
-    });
-
-    const modalAdd = document.getElementById('modalAdd');
-    function openOrderModal(order) {
-      editingId = order ? order.id : null;
-      document.getElementById('orderForm').reset();
-      document.getElementById('whatsappInput').value = '';
-      document.getElementById('modalAddTitle').textContent = order ? `Modifier la commande #${order.id}` : 'Nouvelle commande';
-      document.getElementById('btnSubmitOrder').textContent = order ? 'ENREGISTRER LES MODIFICATIONS' : 'ENREGISTRER LA COMMANDE';
-      if (order) {
-        document.getElementById('formName').value = order.name;
-        document.getElementById('formPhone').value = order.phone;
-        document.getElementById('formLocation').value = order.location;
-        document.getElementById('formProducts').value = order.products;
-        document.getElementById('formQty').value = order.quantity;
-        document.getElementById('formPrice').value = order.price;
-      }
-      setFormType(order ? order.type : activeTab);
-      highlightPriceButton(order ? order.price : '');
-      modalAdd.classList.remove('hidden');
-    }
-
-    function editOrder(id) {
-      const order = orders.find(o => o.id === id);
-      if (order) openOrderModal(order);
-    }
-
-    function deleteOrder(id) {
-      const order = orders.find(o => o.id === id);
-      if (!order || waitingForNetwork()) return;
-      if (!confirm(`Retirer la commande #${id} de ${order.name} ? Les commandes terminées resteront dans l’historique.`)) return;
-      const archive = order.status === 'done';
-      const request = remoteReady
-        ? databaseRequest(
-          `orders?id=eq.${id}`,
-          archive
-            ? { method: 'PATCH', body: { is_archived: true }, prefer: 'return=minimal' }
-            : { method: 'DELETE', prefer: 'return=minimal' },
-        )
-        : Promise.resolve();
-      request.then(() => {
-        if (archive) order.archived = true;
-        else orders = orders.filter(item => item.id !== id);
-        saveState();
-        renderOrders();
-        renderHistory();
-        showToast(archive ? `Commande #${id} déplacée dans l’historique` : `Commande #${id} supprimée`);
-      }).catch(error => showToast(`Suppression impossible : ${error.message}`));
-    }
-
-    document.getElementById('btnAddOrder').addEventListener('click', () => {
-      setActiveView('orders');
-      openOrderModal(null);
-    });
-
-    document.getElementById('btnCloseAdd').addEventListener('click', () => modalAdd.classList.add('hidden'));
-    document.querySelectorAll('.type-btn').forEach(btn => btn.addEventListener('click', () => setFormType(btn.dataset.type)));
-    document.querySelectorAll('.price-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.getElementById('formPrice').value = btn.dataset.price;
-        highlightPriceButton(btn.dataset.price);
-      });
-    });
-    document.getElementById('formPrice').addEventListener('input', (e) => highlightPriceButton(e.target.value));
-
-    const whatsappInput = document.getElementById('whatsappInput');
-    document.getElementById('btnParseWhatsapp').addEventListener('click', async () => {
-      if (!whatsappInput.value.trim()) {
-        try {
-          whatsappInput.value = await navigator.clipboard.readText();
-        } catch (e) {
-          whatsappInput.focus();
-          showToast('Collage bloqué : colle le message dans la zone');
-          return;
-        }
-      }
-      if (!whatsappInput.value.trim()) {
-        showToast('Copie d’abord un message WhatsApp');
-        return;
-      }
-      parseWhatsappMessage(whatsappInput.value);
-    });
-    whatsappInput.addEventListener('paste', () => setTimeout(() => parseWhatsappMessage(whatsappInput.value), 0));
-
-    document.getElementById('orderForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (waitingForNetwork()) return;
-      const data = {
-        type: document.getElementById('formType').value,
-        name: document.getElementById('formName').value.trim(),
-        phone: document.getElementById('formPhone').value.trim(),
-        location: document.getElementById('formLocation').value.trim(),
-        products: document.getElementById('formProducts').value.trim(),
-        quantity: parseInt(document.getElementById('formQty').value, 10) || 1,
-        price: parseInt(document.getElementById('formPrice').value, 10) || 0,
-      };
-
-      const existing = orders.find(o => o.id === editingId);
-      try {
-        if (remoteReady) {
-          if (existing) {
-            await databaseRequest(`orders?id=eq.${existing.id}`, {
-              method: 'PATCH',
-              body: data,
-              prefer: 'return=minimal',
-            });
-            Object.assign(existing, data);
-          } else {
-            const inserted = await databaseRequest('orders', {
-              method: 'POST',
-              body: {
-                ...data,
-                status: 'pending',
-                created_by: currentUser.user_metadata?.display_name || currentUser.email,
-              },
-              prefer: 'return=representation',
-            });
-            const created = mapOrder(inserted[0]);
-            orders.unshift(created);
-            orderAnimation = { id: created.id, type: 'added' };
-          }
-        } else if (existing) {
-          Object.assign(existing, data);
-        } else {
-          orders.unshift({
-            id: nextId++,
-            ...data,
-            status: 'pending',
-            createdAt: new Date().toISOString(),
-            completedAt: null,
-            archived: false,
-          });
-          orderAnimation = { id: orders[0].id, type: 'added' };
-        }
-      } catch (error) {
-        showToast(`Enregistrement impossible : ${error.message}`);
-        return;
-      }
-
-      activeTab = data.type;
-      saveState();
-      renderOrders();
-      renderHistory();
-      modalAdd.classList.add('hidden');
-      showToast(existing ? `Commande #${existing.id} modifiée !` : `Commande #${orders[0].id} enregistrée !`);
-      editingId = null;
-    });
-
-    document.querySelectorAll('.nav-view').forEach(button => {
-      button.addEventListener('click', () => setActiveView(activeView === button.dataset.view ? 'orders' : button.dataset.view));
-    });
-
-    document.getElementById('messageForm').addEventListener('submit', async event => {
-      event.preventDefault();
-      const input = document.getElementById('messageInput');
-      const body = input.value.trim();
-      if (!body || !remoteReady) return;
-      try {
-        await databaseRequest('messages', {
-          method: 'POST',
-          body: {
-            sender_email: currentUser.email.toLowerCase(),
-            sender_name: currentUser.user_metadata?.display_name || currentUser.email,
-            body,
-          },
-          prefer: 'return=minimal',
-        });
-        input.value = '';
-        await refreshMessages();
-      } catch (error) {
-        showToast(`Envoi impossible : ${error.message}`);
-      }
-    });
-
-    const modalSettings = document.getElementById('modalSettings');
-    document.getElementById('btnOpenSettings').addEventListener('click', () => {
-      renderStats();
-      modalSettings.classList.remove('hidden');
-    });
-    document.getElementById('btnCloseSettings').addEventListener('click', () => modalSettings.classList.add('hidden'));
-
-    const subTabStats = document.getElementById('subTabStats');
-    const subTabAppearance = document.getElementById('subTabAppearance');
-    const panelStats = document.getElementById('panelStats');
-    const panelAppearance = document.getElementById('panelAppearance');
-
-    function setSettingsSubTab(tab) {
-      if (tab === 'stats') {
-        panelStats.classList.remove('hidden');
-        panelAppearance.classList.add('hidden');
-        subTabStats.classList.add('border-primary', 'text-slate-900', 'dark:text-white');
-        subTabStats.classList.remove('border-transparent', 'text-slate-500');
-        subTabAppearance.classList.remove('border-primary', 'text-slate-900', 'dark:text-white');
-        subTabAppearance.classList.add('border-transparent', 'text-slate-500');
-        renderStats();
-      } else {
-        panelStats.classList.add('hidden');
-        panelAppearance.classList.remove('hidden');
-        subTabAppearance.classList.add('border-primary', 'text-slate-900', 'dark:text-white');
-        subTabAppearance.classList.remove('border-transparent', 'text-slate-500');
-        subTabStats.classList.remove('border-primary', 'text-slate-900', 'dark:text-white');
-        subTabStats.classList.add('border-transparent', 'text-slate-500');
-      }
-    }
-
-    subTabStats.addEventListener('click', () => setSettingsSubTab('stats'));
-    subTabAppearance.addEventListener('click', () => setSettingsSubTab('appearance'));
-
-    document.querySelectorAll('.period-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        activeStatsPeriod = btn.dataset.period;
-        renderStats();
-      });
-    });
-
-    document.getElementById('colorPicker').addEventListener('input', (e) => {
-      settings.primaryColor = e.target.value;
-      applyTheme();
-      saveState();
-    });
-    document.querySelectorAll('.swatch-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        settings.primaryColor = btn.dataset.color;
-        applyTheme();
-        saveState();
-      });
-    });
-    document.getElementById('toggleDarkMode').addEventListener('click', () => {
-      settings.darkMode = !settings.darkMode;
-      applyTheme();
-      saveState();
-    });
-    document.getElementById('toggleReminder').addEventListener('click', () => {
-      settings.showReminders = !settings.showReminders;
-      applyTheme();
-      renderReminder();
-      saveState();
-    });
-
-    // ==========================================
-    // AUTHENTIFICATION & ACCÈS ÉQUIPE
-    // ==========================================
-    function showAuthError(message) {
-      const error = document.getElementById('signupError');
-      error.textContent = message;
-      error.classList.remove('hidden');
-    }
-
-    function setAuthMode(mode) {
-      authMode = mode;
-      const signup = mode === 'signup';
-      const nameField = document.getElementById('signupNameField');
-      const nameInput = document.getElementById('signupName');
-      nameField.classList.toggle('hidden', !signup);
-      nameInput.required = signup;
-      if (!signup) nameInput.value = '';
-      document.getElementById('signupPassword').autocomplete = signup ? 'new-password' : 'current-password';
-      document.getElementById('btnSubmitAuth').textContent = signup ? 'CRÉER MON COMPTE' : 'SE CONNECTER';
-      document.getElementById('btnToggleAuthMode').textContent = signup
-        ? 'J’ai déjà un compte'
-        : 'Créer un compte';
-      document.getElementById('signupError').classList.add('hidden');
-    }
-
-    async function enterApp(user) {
-      currentUser = user;
-      const displayName = user.user_metadata?.display_name || user.email;
-      document.getElementById('userGreeting').textContent = `Bonjour, ${displayName}`;
-      document.getElementById('signupScreen').classList.add('hidden');
-      document.getElementById('app').inert = false;
-      updateSyncStatus();
-      renderOrders();
-      renderHistory();
-    }
-
-    function showLoginScreen(message) {
-      document.getElementById('signupScreen').classList.remove('hidden');
-      document.getElementById('app').inert = true;
-      if (message) showAuthError(message);
-    }
-
-    async function initializeSession() {
-      const stored = readStoredSession();
-      if (!backendConfigured() || !stored) {
-        if (!backendConfigured()) document.getElementById('backendSetupNotice').classList.remove('hidden');
-        showLoginScreen();
-        return;
-      }
-      authSession = stored;
-      if (stored.user) await enterApp(stored.user);
-      await connect();
-    }
-
-    async function connect() {
-      clearTimeout(window._reconnectTimer);
-      try {
-        const user = await authUser();
-        if (!user) {
-          showLoginScreen('Votre session a expiré. Reconnectez-vous.');
-          return;
-        }
-        await verifyMembershipAndLoad(user);
-        await enterApp(user);
-      } catch (error) {
-        if (isAuthRefusal(error)) {
-          clearSession();
-          remoteReady = false;
-          currentUser = null;
-          showLoginScreen(error.message);
-          return;
-        }
-        if (currentUser) showToast('Pas de connexion. Nouvel essai bientôt.');
-        else showLoginScreen('Connexion impossible. Vérifiez internet, nouvel essai bientôt.');
-        window._reconnectTimer = setTimeout(connect, 10000);
-      }
-    }
-
-    function waitingForNetwork() {
-      if (!currentUser || remoteReady) return false;
-      showToast('Connexion en cours : réessayez dans un instant.');
-      return true;
-    }
-
-    document.getElementById('btnToggleAuthMode').addEventListener('click', () => {
-      setAuthMode(authMode === 'login' ? 'signup' : 'login');
-    });
-
-    document.getElementById('signupForm').addEventListener('submit', async event => {
-      event.preventDefault();
-      const error = document.getElementById('signupError');
-      const submitBtn = document.getElementById('btnSubmitAuth');
-      error.classList.add('hidden');
-
-      if (!backendConfigured()) {
-        showAuthError('La connexion Supabase n’est pas configurée. Consultez SUPABASE-SETUP.md.');
-        return;
-      }
-
-      const email = document.getElementById('signupEmail').value.trim().toLowerCase();
-      const password = document.getElementById('signupPassword').value;
-      const originalLabel = submitBtn.textContent;
-      submitBtn.disabled = true;
-      submitBtn.textContent = authMode === 'signup' ? 'CRÉATION...' : 'CONNEXION...';
-
-      try {
-        let response;
-        if (authMode === 'signup') {
-          const displayName = document.getElementById('signupName').value.trim();
-          response = await authRequest('signup', {
-            email,
-            password,
-            data: { display_name: displayName },
-          });
-          if (!response.access_token) {
-            setAuthMode('login');
-            showAuthError('Compte créé. Confirmez votre adresse e-mail, puis connectez-vous et demandez à l’administrateur l’accès à l’équipe.');
-            return;
-          }
-        } else {
-          response = await authRequest('token?grant_type=password', { email, password });
-        }
-
-        storeSession(response);
-        const user = (await authUser()) || response.user;
-        if (!user) {
-          throw new Error('Impossible de récupérer le profil utilisateur.');
-        }
-        await verifyMembershipAndLoad(user);
-        await enterApp(user);
-      } catch (requestError) {
-        clearSession();
-        remoteReady = false;
-        currentUser = null;
-        if (authMode === 'signup' && /autorisé par l’administrateur/i.test(requestError.message)) {
-          setAuthMode('login');
-          showAuthError('Compte créé. Demandez à l’administrateur d’ajouter votre adresse à la liste des membres, puis connectez-vous.');
-          return;
-        }
-        showAuthError(requestError.message || 'Échec de la connexion.');
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = originalLabel;
-      }
-    });
-
-    document.getElementById('btnLogout').addEventListener('click', () => {
-      clearInterval(window._messagePollTimer);
-      clearTimeout(window._reconnectTimer);
-      clearSession();
-      currentUser = null;
-      remoteReady = false;
-      window.location.reload();
-    });
-
-    window.addEventListener('load', async () => {
-      loadState();
-      applyTheme();
-      updateSyncStatus();
-      setSettingsSubTab('stats');
-      renderOrders();
-      renderHistory();
-      renderMessages();
-      document.getElementById('app').inert = true;
-      setActiveView('orders');
-      setAuthMode('login');
-      enableSwipeToDelete();
-      await initializeSession();
-    });
-  </script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js')
-          .catch((error) => console.error('Échec de l’activation du mode hors ligne :', error));
-      });
-    }
-  </script>
-</body>
-</html>
+      let swipe = nu
